@@ -108,7 +108,7 @@ struct SUBSYSTEMS_API FAutoWeatherInfo
 	/** Checkpoint dont la meteo est utilisee */
 	UPROPERTY(BlueprintReadOnly) FString Source;
 	UPROPERTY(BlueprintReadOnly) int32 Sources = 0;
-	/** Appels OpenWeather reellement envoyes (toutes origines) sur la derniere heure / les dernieres 24 h */
+	/** Appels OpenWeather reellement envoyes (toutes origines) sur la derniere heure / depuis minuit */
 	UPROPERTY(BlueprintReadOnly) int32 ApiCallsHour = 0;
 	UPROPERTY(BlueprintReadOnly) int32 ApiCallsDay = 0;
 	UPROPERTY(BlueprintReadOnly) float DistanceKm = 0.f;

@@ -9,10 +9,13 @@
 #include "Interfaces/IHttpResponse.h"
 #include "RaceSubsystem.h"
 #include "WorldUtils.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 void UWeatherSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	LoadCallLog();
 	Collection.InitializeDependency(URaceSubsystem::StaticClass());
 	RaceSubsystem = FWorldUtils::GetGISubsystemOrLog<URaceSubsystem>(this, TEXT(__FUNCTION__), true);
 	if (!RaceSubsystem) return;
@@ -96,10 +99,53 @@ FString UWeatherSubsystem::MakeCacheKey(const FString& WeatherEndpoint)
 	return ParseLatLon(WeatherEndpoint, Lat, Lon) ? FString::Printf(TEXT("%.2f,%.2f"), Lat, Lon) : WeatherEndpoint;
 }
 
+FDateTime UWeatherSubsystem::TodayStartUtc()
+{
+	const FDateTime LocalNow = FDateTime::Now();
+	return LocalNow.GetDate() - (LocalNow - FDateTime::UtcNow());
+}
+
 void UWeatherSubsystem::PruneCallLog()
 {
-	const FDateTime DayAgo = FDateTime::UtcNow() - FTimespan::FromHours(24.0);
-	CallLog.RemoveAll([&DayAgo](const FDateTime& T) { return T < DayAgo; });
+	// On garde aujourd'hui (compteur du jour) et la derniere heure (plafond horaire juste apres minuit)
+	const FDateTime Keep = FMath::Min(TodayStartUtc(), FDateTime::UtcNow() - FTimespan::FromHours(1.0));
+	CallLog.RemoveAll([&Keep](const FDateTime& T) { return T < Keep; });
+}
+
+FString UWeatherSubsystem::CallLogPath()
+{
+	return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("OpenWeatherCalls.json"));
+}
+
+void UWeatherSubsystem::LoadCallLog()
+{
+	FString Json;
+	TSharedPtr<FJsonObject> Root;
+	const TArray<TSharedPtr<FJsonValue>>* Calls = nullptr;
+	if (!FFileHelper::LoadFileToString(Json, *CallLogPath())
+		|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root) || !Root.IsValid()
+		|| !Root->TryGetArrayField(TEXT("calls"), Calls))
+		return;
+	for (const TSharedPtr<FJsonValue>& Value : *Calls)
+	{
+		FDateTime T;
+		if (Value.IsValid() && FDateTime::ParseIso8601(*Value->AsString(), T)) CallLog.Add(T);
+	}
+	CallLog.Sort();
+	PruneCallLog();
+	UE_LOG(LogTemp, Log, TEXT("[Weather] %d appels OpenWeather deja faits aujourd'hui (%d sur l'heure), relus de %s"),
+		GetCallsToday(), GetCallsLastHour(), *CallLogPath());
+}
+
+void UWeatherSubsystem::SaveCallLog() const
+{
+	TArray<TSharedPtr<FJsonValue>> Calls;
+	for (const FDateTime& T : CallLog) Calls.Add(MakeShared<FJsonValueString>(T.ToIso8601()));
+	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+	Root->SetArrayField(TEXT("calls"), Calls);
+	FString Json;
+	FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Json));
+	FFileHelper::SaveStringToFile(Json, *CallLogPath());
 }
 
 int32 UWeatherSubsystem::GetCallsLastHour() const
@@ -108,10 +154,10 @@ int32 UWeatherSubsystem::GetCallsLastHour() const
 	return CallLog.FilterByPredicate([&HourAgo](const FDateTime& T) { return T >= HourAgo; }).Num();
 }
 
-int32 UWeatherSubsystem::GetCallsLastDay() const
+int32 UWeatherSubsystem::GetCallsToday() const
 {
-	const FDateTime DayAgo = FDateTime::UtcNow() - FTimespan::FromHours(24.0);
-	return CallLog.FilterByPredicate([&DayAgo](const FDateTime& T) { return T >= DayAgo; }).Num();
+	const FDateTime Midnight = TodayStartUtc();
+	return CallLog.FilterByPredicate([&Midnight](const FDateTime& T) { return T >= Midnight; }).Num();
 }
 
 void UWeatherSubsystem::Deliver(const FString& RequestKey, const FOpenWeatherResponse& Data, const FDateTime& ReceivedUtc,
@@ -162,10 +208,11 @@ void UWeatherSubsystem::PerformHttpRequestForWeather(
 	// 3) Plafonds atteints : dernier releve connu, meme ancien, sinon echec
 	PruneCallLog();
 	const int32 CallsHour = GetCallsLastHour();
-	if (CallsHour >= MaxCallsPerHour || CallLog.Num() >= MaxCallsPerDay)
+	const int32 CallsToday = GetCallsToday();
+	if (CallsHour >= MaxCallsPerHour || CallsToday >= MaxCallsPerDay)
 	{
 		UE_LOG(LogTemp, Verbose, TEXT("[Weather] Plafond OpenWeather atteint (%d/%d heure, %d/%d jour) : %s sert le cache"),
-			CallsHour, MaxCallsPerHour, CallLog.Num(), MaxCallsPerDay, *CacheKey);
+			CallsHour, MaxCallsPerHour, CallsToday, MaxCallsPerDay, *CacheKey);
 		if (Cached)
 		{
 			Deliver(RequestKey, Cached->Data, Cached->ReceivedUtc, Callback);
@@ -182,9 +229,10 @@ void UWeatherSubsystem::PerformHttpRequestForWeather(
 
 	// 4) Vrai appel
 	CallLog.Add(Now);
+	SaveCallLog();
 	PendingCallbacks.Add(CacheKey).Emplace(RequestKey, Callback);
-	UE_LOG(LogTemp, Log, TEXT("[Weather] Appel OpenWeather %s (%d/%d sur l'heure, %d/%d sur 24 h)"),
-		*CacheKey, CallsHour + 1, MaxCallsPerHour, CallLog.Num(), MaxCallsPerDay);
+	UE_LOG(LogTemp, Log, TEXT("[Weather] Appel OpenWeather %s (%d/%d sur l'heure, %d/%d aujourd'hui)"),
+		*CacheKey, CallsHour + 1, MaxCallsPerHour, CallsToday + 1, MaxCallsPerDay);
 
 	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
 	Req->SetURL(WeatherEndpoint);

@@ -63,9 +63,9 @@ public:
 	/** Lit lat/lon dans une URL OpenWeather ; false si absents */
 	static bool ParseLatLon(const FString& WeatherEndpoint, double& OutLat, double& OutLon);
 
-	/** Appels reellement envoyes a OpenWeather sur la derniere heure / les dernieres 24 h */
+	/** Appels reellement envoyes a OpenWeather sur la derniere heure (glissante) / depuis minuit (heure locale) */
 	int32 GetCallsLastHour() const;
-	int32 GetCallsLastDay() const;
+	int32 GetCallsToday() const;
 
 	/** Plafonds durs : au-dela, on ressert le dernier releve en cache (forfait OpenWeather 1000/jour) */
 	static constexpr int32 MaxCallsPerHour = 40;
@@ -78,6 +78,13 @@ public:
 
 private:
 	void PruneCallLog();
+	/** Heures des appels gardees dans Saved/OpenWeatherCalls.json : le compteur et le plafond
+	 *  journalier survivent a une relance d'Unreal */
+	static FString CallLogPath();
+	/** Minuit du jour courant (heure locale), exprime en UTC */
+	static FDateTime TodayStartUtc();
+	void LoadCallLog();
+	void SaveCallLog() const;
 	void Deliver(const FString& RequestKey, const FOpenWeatherResponse& Data, const FDateTime& ReceivedUtc, TSharedRef<FWeatherCallback, ESPMode::ThreadSafe> Callback);
 
 	struct FCachedWeather
@@ -88,7 +95,7 @@ private:
 	TMap<FString, FCachedWeather> WeatherCache;
 	/** Demandes en attente d'un appel deja parti pour le meme point */
 	TMap<FString, TArray<TPair<FString, TSharedRef<FWeatherCallback, ESPMode::ThreadSafe>>>> PendingCallbacks;
-	/** Heures (UTC) des appels envoyes sur les dernieres 24 h */
+	/** Heures (UTC) des appels envoyes depuis minuit (heure locale) et sur la derniere heure */
 	TArray<FDateTime> CallLog;
 
 	FOpenWeatherResponse WeatherResponse;
