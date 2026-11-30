@@ -108,6 +108,9 @@ struct SUBSYSTEMS_API FAutoWeatherInfo
 	/** Checkpoint dont la meteo est utilisee */
 	UPROPERTY(BlueprintReadOnly) FString Source;
 	UPROPERTY(BlueprintReadOnly) int32 Sources = 0;
+	/** Appels OpenWeather reellement envoyes (toutes origines) sur la derniere heure / les dernieres 24 h */
+	UPROPERTY(BlueprintReadOnly) int32 ApiCallsHour = 0;
+	UPROPERTY(BlueprintReadOnly) int32 ApiCallsDay = 0;
 	UPROPERTY(BlueprintReadOnly) float DistanceKm = 0.f;
 	UPROPERTY(BlueprintReadOnly) double SourceLat = 0.0;
 	UPROPERTY(BlueprintReadOnly) double SourceLon = 0.0;
@@ -290,6 +293,10 @@ private:
 	TMap<int64, FCheckpoints> KnownCheckpoints;
 	/** Au-dela, le releve du checkpoint le plus proche n'est pas representatif du lieu filme */
 	static constexpr float MaxSourceDistanceKm = 50.f;
+	/** Seuls les N points meteo les plus proches de la camera sont releves (le plus proche donne la meteo) */
+	static constexpr int32 MaxAutoWeatherPoints = 3;
+	/** Frequence de verification ; le cache d'UWeatherSubsystem decide s'il faut vraiment appeler OpenWeather */
+	static constexpr float AutoWeatherCheckSeconds = 60.f;
 	void ComputeAutoWeather();
 	bool GetCameraLongLatHeight(FVector& OutLLH) const;
 	void WriteWeatherParam(const FString& Key, float Value);
