@@ -42,6 +42,12 @@ struct SUBSYSTEMS_API FWorldAmbienceSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HeadlampSize = 1.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bCityLights = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CityLightsIntensity = 1.f;
+	/** Ciel de nuit UDS, applique par ARaceManager : intensite des etoiles et de la voie lactee (map : 0.5) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float StarsIntensity = 0.12f;
+	/** Lueur du ciel nocturne UDS (map : 0.6) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float NightSkyGlow = 0.4f;
+	/** Saturation du ciel la nuit (fondue depuis la valeur de jour selon la hauteur du soleil ; 1 = inchange) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float NightSkySaturation = 0.85f;
 
 	// --- Faune / flore ---
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bFauna = true;
