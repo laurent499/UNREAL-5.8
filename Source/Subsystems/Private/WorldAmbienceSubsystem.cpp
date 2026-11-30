@@ -905,7 +905,7 @@ FString UWorldAmbienceSubsystem::BenchJson() const
 // Meteo reelle -> UDW
 // Toutes les AutoWeatherCheckSeconds, on demande le releve OpenWeather des MaxAutoWeatherPoints
 // checkpoints les plus proches de la camera ; UWeatherSubsystem ne rappelle l'API pour un point que
-// si son releve a plus de AutoWeatherRefreshMinutes (et 10 min minimum), dans la limite de 40/h et 1000/jour.
+// si son releve a plus de AutoWeatherRefreshMinutes (et 10 min minimum), dans la limite de 40/h et 1000 par jour (remis a zero a minuit).
 // Celui du checkpoint le plus proche de la camera donne les cibles UDW, corrigees de l'altitude.
 // Les parametres forces depuis la regie (/monde/force) restent prioritaires.
 // ---------------------------------------------------------------------------
@@ -918,7 +918,7 @@ void UWorldAmbienceSubsystem::TickAutoWeather(float DeltaTime)
 		if (const UWeatherSubsystem* Weather = GI->GetSubsystem<UWeatherSubsystem>())
 		{
 			AutoWeather.ApiCallsHour = Weather->GetCallsLastHour();
-			AutoWeather.ApiCallsDay = Weather->GetCallsLastDay();
+			AutoWeather.ApiCallsDay = Weather->GetCallsToday();
 		}
 	}
 	// Le banc de test impose sa propre meteo
