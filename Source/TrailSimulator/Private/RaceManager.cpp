@@ -29,6 +29,7 @@
 #include "SlateNotificationsBFL.h"
 #include "TeamGroupSubsystem.h"
 #include "WeatherSubsystem.h"
+#include "WorldAmbienceSubsystem.h"
 #include "Actors/Path.h"
 #include "Components/PathSegmentsComponent.h"
 #include "TrailsSubsystem.h"
@@ -765,13 +766,6 @@ void ARaceManager::FollowOriginWithCamera()
 
 namespace NightSky
 {
-	static TAutoConsoleVariable<float> CVarStars(TEXT("ts.Sky.StarsIntensity"), 0.12f,
-		TEXT("Intensite des etoiles et de la voie lactee UDS (valeur de la map : 0.5). < 0 : valeur de la map."));
-	static TAutoConsoleVariable<float> CVarGlow(TEXT("ts.Sky.NightGlow"), 0.4f,
-		TEXT("Lueur du ciel nocturne UDS (valeur de la map : 0.6). < 0 : valeur de la map."));
-	static TAutoConsoleVariable<float> CVarSaturation(TEXT("ts.Sky.NightSaturation"), 0.85f,
-		TEXT("Saturation du ciel UDS la nuit (fondu depuis la valeur de jour selon la hauteur du soleil). < 0 : inchange."));
-
 	/** Ecrit une variable double d'UDS si elle differe de plus de Tolerance */
 	void SetDouble(AActor* Sky, const TCHAR* Name, double Value, double Tolerance = 0.002)
 	{
@@ -789,18 +783,21 @@ namespace NightSky
  * @brief Ciel de nuit sobre pour le direct : moins d'etoiles, voie lactee discrete, violet du crepuscule desature.
  * UDS lit ces variables en continu, pas besoin de reconstruire le ciel. La saturation ne baisse que la nuit
  * (hauteur du soleil, meme fondu que WorldAmbience) pour ne pas ternir le ciel de jour.
+ * Valeurs reglees dans l'onglet Meteo de la regie (/monde/set, sauvegardees dans WorldAmbience.json) ; < 0 : valeur de la map.
  */
 void ARaceManager::ApplyNightSkyLook()
 {
 	if (!UDSActor) return;
 	AActor* Sky = UDSActor;
 
-	const float Stars = NightSky::CVarStars.GetValueOnGameThread();
-	if (Stars >= 0.f) NightSky::SetDouble(Sky, TEXT("Stars Intensity"), Stars);
-	const float Glow = NightSky::CVarGlow.GetValueOnGameThread();
-	if (Glow >= 0.f) NightSky::SetDouble(Sky, TEXT("Night Sky Glow"), Glow);
+	const UWorldAmbienceSubsystem* Ambience = GetWorld()->GetSubsystem<UWorldAmbienceSubsystem>();
+	if (!Ambience) return;
+	const FWorldAmbienceSettings& Look = Ambience->GetSettings();
 
-	const float NightSaturation = NightSky::CVarSaturation.GetValueOnGameThread();
+	if (Look.StarsIntensity >= 0.f) NightSky::SetDouble(Sky, TEXT("Stars Intensity"), Look.StarsIntensity);
+	if (Look.NightSkyGlow >= 0.f) NightSky::SetDouble(Sky, TEXT("Night Sky Glow"), Look.NightSkyGlow);
+
+	const float NightSaturation = Look.NightSkySaturation;
 	FDoubleProperty* SaturationProp = FindFProperty<FDoubleProperty>(Sky->GetClass(), TEXT("Saturation"));
 	if (!SaturationProp || NightSaturation < 0.f) return;
 	if (DaySkySaturation < 0.0) DaySkySaturation = SaturationProp->GetPropertyValue_InContainer(Sky);
