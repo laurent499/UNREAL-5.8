@@ -8,6 +8,7 @@
 #include "CesiumGlobeAnchorComponent.h"
 #include "CesiumOriginShiftComponent.h"
 #include "SettingsSubsystem.h"
+#include "ControlPresetSubsystem.h"
 #include "RaceSubsystem.h"
 #include "CheckpointSubsystem.h"
 #include "CineCameraComponent.h"
@@ -325,9 +326,13 @@ namespace PathFly
 		const UEnhancedPlayerInput* Input = PC ? Cast<UEnhancedPlayerInput>(PC->PlayerInput) : nullptr;
 		if (!Input) return;
 
-		// Gachettes : axe Z de IA_Moves, meme sens que le pawn
+		// Axe Z de IA_Moves : positif descend avec le pawn mais monte ici. Garde tel quel avec les commandes
+		// d'origine ; avec un preset de la regie, "monter" monte aussi en survol.
+		const UGameInstance* GI = World->GetGameInstance();
+		const UControlPresetSubsystem* Presets = GI ? GI->GetSubsystem<UControlPresetSubsystem>() : nullptr;
+		const float HeightSign = Presets && !Presets->IsNative() ? -1.f : 1.f;
 		const float Height = CVarHeight.GetValueOnGameThread();
-		State.HeightM = FMath::Clamp(State.HeightM + ActionValue(Input, TEXT("IA_Moves")).Get<FVector>().Z * CVarPadHeight.GetValueOnGameThread() * DeltaTime,
+		State.HeightM = FMath::Clamp(State.HeightM + HeightSign * ActionValue(Input, TEXT("IA_Moves")).Get<FVector>().Z * CVarPadHeight.GetValueOnGameThread() * DeltaTime,
 			-0.8f * Height, 20.f * FMath::Max(Height, 100.f));
 
 		// LB / RB : RB (+1) rapproche

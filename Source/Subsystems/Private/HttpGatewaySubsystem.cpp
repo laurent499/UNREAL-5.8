@@ -11,6 +11,7 @@
 #include "WorldAmbienceSubsystem.h"
 #include "TemplateSubsystem.h"
 #include "StyleSubsystem.h"
+#include "ControlPresetSubsystem.h"
 #include "SettingsSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -1183,6 +1184,21 @@ bool UHttpGatewaySubsystem::HandleCommandRequest(
         }
     }
 
+    /*** COMMANDES DE LA MANETTE ***/
+    // group=controls&action=set&name=drone_rc&data={...} : applique un preset de commandes (contrat : docs/COMMANDES.md de la regie)
+    // Applique tout de suite (les requetes arrivent sur le game thread) pour confirmer dans la reponse
+    FString AppliedControls;
+    if (Group.Equals(TEXT("controls"), ESearchCase::IgnoreCase) && Action.Equals(TEXT("set"), ESearchCase::IgnoreCase))
+    {
+        const FString* NameStr = Request.QueryParams.Find(TEXT("name"));
+        const FString* DataStr = Request.QueryParams.Find(TEXT("data"));
+        UControlPresetSubsystem* Presets = GetGameInstance() ? GetGameInstance()->GetSubsystem<UControlPresetSubsystem>() : nullptr;
+        if (NameStr && DataStr && Presets && ensure(IsInGameThread()) && Presets->ApplyPresetJson(*NameStr, *DataStr))
+        {
+            AppliedControls = *NameStr;
+        }
+    }
+
     /*** CESIUM COMMANDS ***/
     // group=cesium&action=reload : recharge les tuiles Cesium sans relancer le jeu (nouvelle session Google)
     //   [&name=google : seulement les tuiles Google]
@@ -1273,7 +1289,8 @@ bool UHttpGatewaySubsystem::HandleCommandRequest(
         return true;
     }
     
-    const FString Json = TEXT("{\"status\":\"ok\"}");
+    const FString Json = AppliedControls.IsEmpty() ? FString(TEXT("{\"status\":\"ok\"}"))
+        : FString::Printf(TEXT("{\"status\":\"ok\",\"controls\":\"%s\"}"), *AppliedControls.ReplaceCharWithEscapedChar());
     Response = FHttpServerResponse::Create(Json, TEXT("application/json"));
     Response->Headers.FindOrAdd(TEXT("Access-Control-Allow-Origin")).Emplace(TEXT("*"));
     Response->Headers.FindOrAdd(TEXT("Access-Control-Allow-Methods")).Emplace(TEXT("GET, POST, OPTIONS"));

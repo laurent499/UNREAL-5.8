@@ -20,7 +20,9 @@ public class Subsystems : ModuleRules
                 "CoreUObject",
                 "TrailInterfaces", 
                 "CesiumRuntime",
-                "SlateNotifications"
+                "SlateNotifications",
+                "InputCore",
+                "EnhancedInput"
             }
         );
 
