@@ -53,6 +53,24 @@ public:
 	UFUNCTION(BlueprintPure, Category="Regie")
 	FString GetRegieSRT() const { return RegieSRT; }
 
+	/** Valeurs proposées par l'écran de démarrage : ligne de commande, sinon saisie de la session, sinon ini, sinon URL du .sav. */
+	static void GetStartupValues(const FString& MainURL, FString& OutRegie, FString& OutKey, FString& OutServer, FString& OutSRT);
+
+	/**
+	 * Valeurs saisies dans l'écran de démarrage : valent pour cette session (URL principale, annonce),
+	 * et sont mémorisées dans GameUserSettings.ini si bSave. La ligne de commande reste prioritaire.
+	 */
+	void ApplyStartupValues(const FString& InRegie, const FString& InKey, const FString& InServer, const FString& InSRT, bool bSave);
+
+	/** "192.168.88.10" ou "192.168.88.10:5050" -> http://192.168.88.10:5050 (sans / final). */
+	static FString NormalizeServer(const FString& Input);
+
+	/** Sortie SRT à utiliser : -SRTURL=, sinon saisie de la session, sinon ini. Vide = celle de la map. */
+	static FString GetSRTOverride();
+
+	/** Pas d'écran de démarrage : régie donnée en ligne de commande (-Regie=) ou -NoRegieMenu. */
+	static bool SkipStartupScreen();
+
 private:
 	struct FRegieConfig
 	{
@@ -61,6 +79,12 @@ private:
 		FString Server;		// http://hote:5050, sans / final
 	};
 	static FRegieConfig ResolveConfig(const FString& MainURL);
+	void StartAnnouncing();
+
+	/** Saisie de l'écran de démarrage pour la session en cours (avant le .sav et l'ini). */
+	static FRegieConfig SessionConfig;
+	static FString SessionSRT;
+	static bool bHasSession;
 	static bool SplitMainURL(const FString& MainURL, FString& OutServer, FString& OutRegie);
 
 	bool Tick(float DeltaTime);

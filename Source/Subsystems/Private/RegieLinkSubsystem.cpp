@@ -41,6 +41,106 @@ namespace RegieLink
 	}
 }
 
+URegieLinkSubsystem::FRegieConfig URegieLinkSubsystem::SessionConfig;
+FString URegieLinkSubsystem::SessionSRT;
+bool URegieLinkSubsystem::bHasSession = false;
+
+FString URegieLinkSubsystem::NormalizeServer(const FString& Input)
+{
+	FString Server = RegieLink::TrimServer(Input);
+	if (Server.IsEmpty()) return Server;
+	if (!Server.StartsWith(TEXT("http://")) && !Server.StartsWith(TEXT("https://")))
+	{
+		Server = TEXT("http://") + Server;
+	}
+	// Sans port après l'hôte : celui du serveur régie (run.py)
+	const int32 HostStart = Server.Find(TEXT("://")) + 3;
+	const FString Host = Server.Mid(HostStart);
+	if (!Host.Contains(TEXT(":")) && !Host.Contains(TEXT("/")))
+	{
+		Server += TEXT(":5050");
+	}
+	return Server;
+}
+
+bool URegieLinkSubsystem::SkipStartupScreen()
+{
+	FString Value;
+	return FParse::Param(FCommandLine::Get(), TEXT("NoRegieMenu"))
+		|| (FParse::Value(FCommandLine::Get(), TEXT("Regie="), Value) && RegieLink::IsValidId(Value));
+}
+
+FString URegieLinkSubsystem::GetSRTOverride()
+{
+	FString Value;
+	if (FParse::Value(FCommandLine::Get(), TEXT("SRTURL="), Value) && !Value.IsEmpty()) return Value;
+	if (bHasSession) return SessionSRT;
+	if (GConfig && GConfig->GetString(RegieLink::Section, TEXT("SRTURL"), Value, GGameUserSettingsIni)) return Value.TrimStartAndEnd();
+	return FString();
+}
+
+void URegieLinkSubsystem::GetStartupValues(const FString& MainURL, FString& OutRegie, FString& OutKey, FString& OutServer, FString& OutSRT)
+{
+	const FRegieConfig Config = ResolveConfig(MainURL);
+	OutRegie = Config.RegieId;
+	OutKey = Config.Key;
+	OutServer = Config.Server;
+	OutSRT = GetSRTOverride();
+}
+
+void URegieLinkSubsystem::ApplyStartupValues(const FString& InRegie, const FString& InKey, const FString& InServer, const FString& InSRT, bool bSave)
+{
+	FRegieConfig Typed;
+	Typed.RegieId = InRegie.TrimStartAndEnd();
+	Typed.Key = InKey.TrimStartAndEnd();
+	Typed.Server = NormalizeServer(InServer);
+	if (!Typed.RegieId.IsEmpty() && !RegieLink::IsValidId(Typed.RegieId))
+	{
+		UE_LOG(LogRegieLink, Warning, TEXT("[Regie] identifiant de regie invalide ignore : %s"), *Typed.RegieId);
+		Typed.RegieId.Reset();
+	}
+	SessionConfig = Typed;
+	SessionSRT = InSRT.TrimStartAndEnd();
+	bHasSession = true;
+
+	if (bSave && GConfig)
+	{
+		GConfig->SetString(RegieLink::Section, TEXT("Regie"), *Typed.RegieId, GGameUserSettingsIni);
+		GConfig->SetString(RegieLink::Section, TEXT("Key"), *Typed.Key, GGameUserSettingsIni);
+		GConfig->SetString(RegieLink::Section, TEXT("Server"), *Typed.Server, GGameUserSettingsIni);
+		GConfig->SetString(RegieLink::Section, TEXT("SRTURL"), *SessionSRT, GGameUserSettingsIni);
+		GConfig->Flush(false, GGameUserSettingsIni);
+		UE_LOG(LogRegieLink, Log, TEXT("[Regie] reglages enregistres : regie '%s', serveur '%s'"), *Typed.RegieId, *Typed.Server);
+	}
+
+	// La ligne de commande reste prioritaire sur la saisie
+	const FRegieConfig Config = ResolveConfig(FString());
+	RegieId = Config.RegieId;
+	Key = Config.Key;
+	Server = Config.Server;
+	CancelRequest();
+	LastAcceptedTime = 0.0;
+	LastErrorCode = 0;
+	StartAnnouncing();
+}
+
+void URegieLinkSubsystem::StartAnnouncing()
+{
+	// La clé est l'accord explicite : sans elle, aucun envoi (poste comme avant)
+	if (Key.IsEmpty())
+	{
+		UE_LOG(LogRegieLink, Log, TEXT("[Regie] pas de cle de regie : pas d'annonce"));
+		return;
+	}
+	UE_LOG(LogRegieLink, Log, TEXT("[Regie] annonce de la regie '%s' a '%s' toutes les %.0f s"), *RegieId, *Server, HelloIntervalSeconds);
+	SendHello();
+	if (!TickerHandle.IsValid())
+	{
+		TickerHandle = FTSTicker::GetCoreTicker().AddTicker(
+			FTickerDelegate::CreateUObject(this, &URegieLinkSubsystem::Tick), HelloIntervalSeconds);
+	}
+}
+
 bool URegieLinkSubsystem::SplitMainURL(const FString& MainURL, FString& OutServer, FString& OutRegie)
 {
 	// http://hote:5050/regie/2/  ->  http://hote:5050 + 2
@@ -65,6 +165,14 @@ URegieLinkSubsystem::FRegieConfig URegieLinkSubsystem::ResolveConfig(const FStri
 	if (FParse::Value(Cmd, TEXT("RegieKey="), Value) && !Value.IsEmpty()) { Config.Key = Value; bFromCommandLine = true; }
 	if (FParse::Value(Cmd, TEXT("RegieServer="), Value) && !Value.IsEmpty()) { Config.Server = RegieLink::TrimServer(Value); bFromCommandLine = true; }
 
+	// Saisie de l'écran de démarrage pour cette session
+	if (bHasSession)
+	{
+		if (Config.RegieId.IsEmpty()) Config.RegieId = SessionConfig.RegieId;
+		if (Config.Key.IsEmpty()) Config.Key = SessionConfig.Key;
+		if (Config.Server.IsEmpty()) Config.Server = SessionConfig.Server;
+	}
+
 	if (GConfig)
 	{
 		// Valeurs de la ligne de commande mémorisées : un simple relancement garde sa régie
@@ -75,6 +183,7 @@ URegieLinkSubsystem::FRegieConfig URegieLinkSubsystem::ResolveConfig(const FStri
 			if (!Config.Server.IsEmpty()) GConfig->SetString(RegieLink::Section, TEXT("Server"), *Config.Server, GGameUserSettingsIni);
 			GConfig->Flush(false, GGameUserSettingsIni);
 		}
+		if (bHasSession) return Config;	// saisie vide = volontairement vide, pas de repli sur l'ini
 		if (Config.RegieId.IsEmpty() && GConfig->GetString(RegieLink::Section, TEXT("Regie"), Value, GGameUserSettingsIni) && RegieLink::IsValidId(Value)) Config.RegieId = Value;
 		if (Config.Key.IsEmpty() && GConfig->GetString(RegieLink::Section, TEXT("Key"), Value, GGameUserSettingsIni)) Config.Key = Value;
 		if (Config.Server.IsEmpty() && GConfig->GetString(RegieLink::Section, TEXT("Server"), Value, GGameUserSettingsIni)) Config.Server = RegieLink::TrimServer(Value);
@@ -119,17 +228,7 @@ void URegieLinkSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	if (FParse::Value(Cmd, TEXT("CommandPort="), Port) && Port > 0 && Port < 65536) CommandPort = Port;
 	if (FParse::Value(Cmd, TEXT("RCPort="), Port) && Port > 0 && Port < 65536) RCPort = Port;
 
-	// La clé est l'accord explicite : sans elle, aucun envoi (poste comme avant)
-	if (Key.IsEmpty())
-	{
-		UE_LOG(LogRegieLink, Log, TEXT("[Regie] pas de cle de regie (-RegieKey=) : pas d'annonce"));
-		return;
-	}
-
-	UE_LOG(LogRegieLink, Log, TEXT("[Regie] annonce de la regie '%s' a '%s' toutes les %.0f s"), *RegieId, *Server, HelloIntervalSeconds);
-	SendHello();
-	TickerHandle = FTSTicker::GetCoreTicker().AddTicker(
-		FTickerDelegate::CreateUObject(this, &URegieLinkSubsystem::Tick), HelloIntervalSeconds);
+	StartAnnouncing();
 }
 
 void URegieLinkSubsystem::Deinitialize()

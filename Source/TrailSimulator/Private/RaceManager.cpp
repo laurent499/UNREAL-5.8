@@ -52,6 +52,9 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "UI/SLoadingOverlay.h"
+#include "UI/SRegieStartup.h"
+#include "RegieLinkSubsystem.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Widgets/SWeakWidget.h"
 #include "Engine/EngineTypes.h"
 #include "Math/UnrealMathUtility.h" // FMath::IsFinite
@@ -585,29 +588,6 @@ void ARaceManager::BeginPlay()
 		}
 	}
 
-	// Demarrage differe : lancer l'encodeur OWL des la premiere image fait planter le RHI D3D12
-	// (CopyCommandList->Reset E_INVALIDARG, UE 5.8). On laisse le rendu et la capture s'installer.
-	// -StartSRT (passe par RemoteControl/Lancer_Standalone.bat) force le flux quelle que soit la
-	// case de l'acteur dans la map ; -SRTURL=srt://hote:port remplace la destination.
-	const bool bForceSRT = FParse::Param(FCommandLine::Get(), TEXT("StartSRT"));
-	FString SRTUrlOverride;
-	if (FParse::Value(FCommandLine::Get(), TEXT("SRTURL="), SRTUrlOverride) && !SRTUrlOverride.IsEmpty())
-	{
-		SRTStreamURL = SRTUrlOverride;
-	}
-	if (!bStartSRTOnBeginPlay && !bForceSRT)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[OWL] Demarrage auto du flux SRT desactive (bStartSRTOnBeginPlay = false sur %s). Ajouter -StartSRT a la ligne de commande pour le forcer."), *GetName());
-	}
-	if (bStartSRTOnBeginPlay || bForceSRT)
-	{
-		FTimerHandle SRTStartHandle;
-		GetWorldTimerManager().SetTimer(SRTStartHandle, FTimerDelegate::CreateWeakLambda(this, [this]()
-		{
-			StartSRTOutput();
-		}), 3.f, false);
-	}
-	
 	// UDS Timer
 	if (UDSClass)
 	{
@@ -629,10 +609,43 @@ void ARaceManager::BeginPlay()
 		1.f
 		);
 	
+	// Ecran de demarrage (regie, serveur, sortie SRT) puis chargement ; directement sans ecran
+	if (URegieLinkSubsystem::SkipStartupScreen() || !ShowRegieStartup())
+	{
+		ContinueStartup();
+	}
+}
+
+void ARaceManager::ContinueStartup()
+{
+	// Demarrage differe : lancer l'encodeur OWL des la premiere image fait planter le RHI D3D12
+	// (CopyCommandList->Reset E_INVALIDARG, UE 5.8). On laisse le rendu et la capture s'installer.
+	// -StartSRT (passe par RemoteControl/Lancer_Standalone.bat) force le flux quelle que soit la
+	// case de l'acteur dans la map ; -SRTURL=srt://hote:port, sinon l'url saisie dans l'ecran de
+	// demarrage (ou memorisee), remplace la destination.
+	const bool bForceSRT = FParse::Param(FCommandLine::Get(), TEXT("StartSRT"));
+	const FString SRTUrlOverride = URegieLinkSubsystem::GetSRTOverride();
+	if (!SRTUrlOverride.IsEmpty())
+	{
+		SRTStreamURL = SRTUrlOverride;
+	}
+	if (!bStartSRTOnBeginPlay && !bForceSRT)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[OWL] Demarrage auto du flux SRT desactive (bStartSRTOnBeginPlay = false sur %s). Ajouter -StartSRT a la ligne de commande pour le forcer."), *GetName());
+	}
+	if (bStartSRTOnBeginPlay || bForceSRT)
+	{
+		FTimerHandle SRTStartHandle;
+		GetWorldTimerManager().SetTimer(SRTStartHandle, FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			StartSRTOutput();
+		}), 3.f, false);
+	}
+
 	// Let's Go !! Gathering all the races
 	ShowLoadingOverlay();
 	LoadingSubsystem->RegisterTask("LoadingRaces", FText::FromString(FString(TEXT("Loading Races"))));
-	// Loading default Save
+	// Loading default Save (l'URL principale suit la regie choisie, voir URegieLinkSubsystem::OverrideMainURL)
 	SettingsSubsystem->Load();
 		
 	if (SettingsSubsystem->GetMainURL().IsEmpty())
@@ -647,10 +660,76 @@ void ARaceManager::BeginPlay()
 	{
 		DynaPawn->SetActorLocation(FVector((1000000.f)));
 	}	
-	
+}
+
+bool ARaceManager::ShowRegieStartup()
+{
+	if (!GEngine || !GEngine->GameViewport) return false;
+	UGameInstance* GI = GetGameInstance();
+	URegieLinkSubsystem* RegieLink = GI ? GI->GetSubsystem<URegieLinkSubsystem>() : nullptr;
+	if (!RegieLink) return false;
+
+	// Valeurs proposees : ligne de commande, memorisees, sinon l'URL principale du .sav
+	SettingsSubsystem->Load();
+	FRegieStartupValues Initial;
+	URegieLinkSubsystem::GetStartupValues(SettingsSubsystem->GetMainURL(), Initial.RegieId, Initial.Key, Initial.Server, Initial.SRTURL);
+	Initial.Server.RemoveFromStart(TEXT("http://"));
+	if (Initial.SRTURL.IsEmpty()) Initial.SRTURL = SRTStreamURL;
+
+	TWeakObjectPtr<ARaceManager> WeakThis(this);
+	TWeakObjectPtr<URegieLinkSubsystem> WeakLink(RegieLink);
+	RegieStartup = SNew(SRegieStartup)
+		.Initial(Initial)
+		.OnSave_Lambda([WeakThis, WeakLink](const FRegieStartupValues& V)
+		{
+			if (!WeakThis.IsValid() || !WeakLink.IsValid()) return;
+			WeakLink->ApplyStartupValues(V.RegieId, V.Key, V.Server, V.SRTURL, true);
+			if (WeakThis->RegieStartup.IsValid())
+			{
+				WeakThis->RegieStartup->SetMessage(FText::FromString(FString::Printf(TEXT("enregistré · régie %s · %s"),
+					V.RegieId.IsEmpty() ? TEXT("du .sav") : *V.RegieId, *URegieLinkSubsystem::NormalizeServer(V.Server))));
+			}
+		})
+		.OnLaunch_Lambda([WeakThis, WeakLink](const FRegieStartupValues& V)
+		{
+			if (!WeakThis.IsValid() || !WeakLink.IsValid()) return;
+			WeakLink->ApplyStartupValues(V.RegieId, V.Key, V.Server, V.SRTURL, false);
+			WeakThis->HideRegieStartup();
+			WeakThis->ContinueStartup();
+		});
+
+	StartupContainer = SNew(SWeakWidget).PossiblyNullContent(RegieStartup.ToSharedRef());
+	GEngine->GameViewport->AddViewportWidgetContent(StartupContainer.ToSharedRef(), 10000);
+
+	if (APlayerController* PC = UGameplayStatics::GetPlayerController(GetWorld(), 0))
+	{
+		bStartupMouseCursor = PC->bShowMouseCursor;
+		PC->SetShowMouseCursor(true);
+		FInputModeUIOnly Mode;
+		Mode.SetWidgetToFocus(RegieStartup->GetFirstField());
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		PC->SetInputMode(Mode);
+	}
+	return true;
+}
+
+void ARaceManager::HideRegieStartup()
+{
+	if (GEngine && GEngine->GameViewport && StartupContainer.IsValid())
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(StartupContainer.ToSharedRef());
+	}
+	StartupContainer.Reset();
+	RegieStartup.Reset();
+	if (APlayerController* PC = UGameplayStatics::GetPlayerController(GetWorld(), 0))
+	{
+		PC->SetShowMouseCursor(bStartupMouseCursor);
+		PC->SetInputMode(FInputModeGameOnly());
+	}
 }
 void ARaceManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (StartupContainer.IsValid()) HideRegieStartup();
 	HideLoadingOverlay();
 	EmptySnapshotSince.Empty();
 	Super::EndPlay(EndPlayReason);
@@ -658,7 +737,8 @@ void ARaceManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void ARaceManager::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	if (!bOverlayHidden){
+	// Pas tant que l'ecran de demarrage attend : aucune course n'est encore demandee
+	if (!bOverlayHidden && !StartupContainer.IsValid() && LoadingSubsystem){
 		if (LoadingSubsystem->AreAllDoneSuccessfully())
 		{
 			HideLoadingOverlay();
