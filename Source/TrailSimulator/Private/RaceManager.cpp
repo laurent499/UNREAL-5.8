@@ -899,7 +899,16 @@ void ARaceManager::AlignSkyToGlobe()
 	// de depart des rayons a la distance de l'horizon de la couche ; le nombre d'echantillons ne change pas.
 	if (UVolumetricCloudComponent* Cloud = UDSActor->FindComponentByClass<UVolumetricCloudComponent>())
 	{
-		const double RadiusKm = Atmosphere->BottomRadius;
+		// Epaisseur de la couche : UDS la deduit de Layer Height Scale (1.8 -> 5 km) alors que les formes sont
+		// etirees x4 a l'horizontale (Volumetric Clouds Scale 4) : nuages plats. 7.5 km (rapport ~1.5) leur
+		// rend du volume ; meme nombre d'echantillons (valide en direct le 09/12).
+		static constexpr float CloudLayerHeightKm = 7.5f;
+		if (!FMath::IsNearlyEqual(Cloud->LayerHeight, CloudLayerHeightKm, 0.01f))
+		{
+			Cloud->SetLayerHeight(CloudLayerHeightKm);
+		}
+
+				const double RadiusKm = Atmosphere->BottomRadius;
 		const double CameraAltKm = FMath::Max(0.0, (Camera - Center).Size() / 100000.0 - RadiusKm);
 		const double CloudTopKm = FMath::Max(0.0, double(Cloud->LayerBottomAltitude + Cloud->LayerHeight));
 		const double HorizonKm = FMath::Sqrt(2.0 * RadiusKm * CameraAltKm) + FMath::Sqrt(2.0 * RadiusKm * CloudTopKm);
