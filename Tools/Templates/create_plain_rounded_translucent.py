@@ -32,8 +32,11 @@ if mask is None:
 
 mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
 mel.connect_material_property(mask, "", unreal.MaterialProperty.MP_OPACITY)
-# Vitesse ecrite pour la translucidite : evite la trainee TSR quand la camera bouge
-for prop in ("output_translucent_velocity",):
+# - vitesse ecrite pour la translucidite : evite la trainee TSR quand la camera bouge ;
+# - CustomDepth ecrite (la ou l'opacite depasse le seuil du masque, 0,333) : M_RawText, dessine
+#   apres le tonemapper, s'en sert pour se cacher derriere les panneaux plus proches. Sans elle,
+#   les textes des panneaux eloignes passent a travers un fond translucide.
+for prop in ("output_translucent_velocity", "allow_translucent_custom_depth_writes"):
     try:
         mat.set_editor_property(prop, True)
     except Exception as e:
