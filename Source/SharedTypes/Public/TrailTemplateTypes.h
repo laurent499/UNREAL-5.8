@@ -159,20 +159,30 @@ struct SHAREDTYPES_API FTrailTemplate
 	UPROPERTY(BlueprintReadOnly) FTrailTemplateTrail Trail;
 
 	/**
-	 * @brief Convertit une couleur du template en linéaire.
-	 * @param Value Hexa sRGB, ou "race" pour la couleur de la course.
+	 * @brief Lit une couleur du template en sRGB (pour les TextRender).
+	 * @param Value Hexa sRGB (#RRGGBBAA), ou "race" pour la couleur de la course, suivi d'une
+	 *        opacité facultative en pourcents qui multiplie l'alpha ("race@80"). La régie résout
+	 *        déjà l'opacité des hexa : en pratique seul "race@NN" arrive avec un suffixe.
 	 * @param RaceColor Couleur de la course, en hexa sRGB.
 	 */
-	static FLinearColor ToLinear(const FString& Value, const FString& RaceColor)
-	{
-		const FString& Hex = Value.Equals(TEXT("race"), ESearchCase::IgnoreCase) ? RaceColor : Value;
-		return FLinearColor::FromSRGBColor(FColor::FromHex(Hex));
-	}
-
-	/** Même conversion, pour les TextRender qui prennent une couleur sRGB. */
 	static FColor ToSRGB(const FString& Value, const FString& RaceColor)
 	{
-		const FString& Hex = Value.Equals(TEXT("race"), ESearchCase::IgnoreCase) ? RaceColor : Value;
-		return FColor::FromHex(Hex);
+		FString Color = Value;
+		FString Percent;
+		float Opacity = 1.f;
+		if (Value.Split(TEXT("@"), &Color, &Percent))
+		{
+			Opacity = FMath::Clamp(FCString::Atof(*Percent) / 100.f, 0.f, 1.f);
+		}
+		Color.TrimStartAndEndInline();
+		FColor Out = FColor::FromHex(Color.Equals(TEXT("race"), ESearchCase::IgnoreCase) ? RaceColor : Color);
+		Out.A = static_cast<uint8>(FMath::RoundToInt(Out.A * Opacity));
+		return Out;
+	}
+
+	/** Même lecture, en linéaire. L'alpha est l'opacité (0 à 1), voir RoundedPanel::ApplyBkgOpacity. */
+	static FLinearColor ToLinear(const FString& Value, const FString& RaceColor)
+	{
+		return FLinearColor::FromSRGBColor(ToSRGB(Value, RaceColor));
 	}
 };

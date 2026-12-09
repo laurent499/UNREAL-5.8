@@ -9,22 +9,6 @@
 #include "Components/SplineMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 
-/**
- * @brief Fond de panneau avec coins arrondis : M_PlainRounded (même rendu que M_Plain, qui
- *        ignore son masque d'opacité). Primitive data : 0-3 couleur, 5 alpha, 6 arrondi, 7 coins.
- */
-static void UseRoundedBkg_PoiGeneric(UPrimitiveComponent* Comp)
-{
-	static TWeakObjectPtr<UMaterialInterface> Rounded;
-	if (!Rounded.IsValid())
-	{
-		Rounded = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/LTVContent/Materials/Masters/M_PlainRounded.M_PlainRounded"));
-	}
-	if (Comp && Rounded.IsValid() && Comp->GetMaterial(0) != Rounded.Get())
-	{
-		Comp->SetMaterial(0, Rounded.Get());
-	}
-}
 
 
 // Sets default values
@@ -163,7 +147,7 @@ void APoi_Generic::UpdatePoi(FRacePOI PoiData, FRaceSetup RaceSetup)
 		InfosBkgComponent->SetCustomPrimitiveDataVector4(0, Lin(Style.InfosBkg));
 		InfosBkgComponent->SetCustomPrimitiveDataFloat(4,0.0625f);
 		InfosBkgComponent->SetCustomPrimitiveDataFloat(5, 1.f);
-		UseRoundedBkg_PoiGeneric(InfosBkgComponent);
+		RoundedPanel::ApplyBkgOpacity(InfosBkgComponent, Lin(Style.InfosBkg)); // M_PlainRounded, ou M_PlainRoundedTranslucent si le template rend le fond translucide
 		InfosBkgComponent->SetCustomPrimitiveDataFloat(6, Tpl.Globals.CornerRadius); // arrondi des coins (M_Plain)
 		InfosBkgComponent->SetCustomPrimitiveDataFloat(8, Tpl.Globals.Slant); // biseau en degres (M_PlainRounded)
 		
@@ -201,7 +185,7 @@ void APoi_Generic::UpdatePoi(FRacePOI PoiData, FRaceSetup RaceSetup)
 		WeatherBkgComponent->SetCustomPrimitiveDataVector4(0, Lin(Style.WeatherBkg));
 		WeatherBkgComponent->SetCustomPrimitiveDataFloat(4,0.0625f);
 		WeatherBkgComponent->SetCustomPrimitiveDataFloat(5, 1.f);
-		UseRoundedBkg_PoiGeneric(WeatherBkgComponent);
+		RoundedPanel::ApplyBkgOpacity(WeatherBkgComponent, Lin(Style.WeatherBkg)); // M_PlainRounded, ou M_PlainRoundedTranslucent si le template rend le fond translucide
 		WeatherBkgComponent->SetCustomPrimitiveDataFloat(6, Tpl.Globals.CornerRadius); // arrondi des coins (M_Plain)
 		WeatherBkgComponent->SetCustomPrimitiveDataFloat(8, Tpl.Globals.Slant); // biseau en degres (M_PlainRounded)
 	}

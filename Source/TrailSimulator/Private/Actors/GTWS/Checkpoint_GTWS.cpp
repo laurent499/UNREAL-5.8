@@ -11,22 +11,6 @@
 #include "Components/TextRenderComponent.h"
 #include "Kismet/GameplayStatics.h"
 
-/**
- * @brief Fond de panneau avec coins arrondis : M_PlainRounded (même rendu que M_Plain, qui
- *        ignore son masque d'opacité). Primitive data : 0-3 couleur, 5 alpha, 6 arrondi, 7 coins.
- */
-static void UseRoundedBkg_CheckpointGTWS(UPrimitiveComponent* Comp)
-{
-	static TWeakObjectPtr<UMaterialInterface> Rounded;
-	if (!Rounded.IsValid())
-	{
-		Rounded = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/LTVContent/Materials/Masters/M_PlainRounded.M_PlainRounded"));
-	}
-	if (Comp && Rounded.IsValid() && Comp->GetMaterial(0) != Rounded.Get())
-	{
-		Comp->SetMaterial(0, Rounded.Get());
-	}
-}
 
 void ACheckpoint_GTWS::BeginPlay()
 {
@@ -99,7 +83,7 @@ void ACheckpoint_GTWS::UpdateCheckpoint(FRaceCheckpoint NewCheckpointDatas, FRac
 	{		
 		NameBkgComponent->SetCustomPrimitiveDataVector4(0, Lin(Style.NameBkg));
 		NameBkgComponent->SetCustomPrimitiveDataFloat(5,1.f);
-		UseRoundedBkg_CheckpointGTWS(NameBkgComponent);
+		RoundedPanel::ApplyBkgOpacity(NameBkgComponent, Lin(Style.NameBkg)); // M_PlainRounded, ou M_PlainRoundedTranslucent si le template rend le fond translucide
 		NameBkgComponent->SetCustomPrimitiveDataFloat(6, Tpl.Globals.CornerRadius); // arrondi des coins (M_Plain)
 		NameBkgComponent->SetCustomPrimitiveDataFloat(8, Tpl.Globals.Slant); // biseau en degres (M_PlainRounded)
 
@@ -111,7 +95,7 @@ void ACheckpoint_GTWS::UpdateCheckpoint(FRaceCheckpoint NewCheckpointDatas, FRac
 		InfosBkgComponent->SetCustomPrimitiveDataVector4(0, Lin(Style.InfosBkg));
 		InfosBkgComponent->SetCustomPrimitiveDataFloat(4, 0.0625f);
 		InfosBkgComponent->SetCustomPrimitiveDataFloat(5, 1.f);
-		UseRoundedBkg_CheckpointGTWS(InfosBkgComponent);
+		RoundedPanel::ApplyBkgOpacity(InfosBkgComponent, Lin(Style.InfosBkg)); // M_PlainRounded, ou M_PlainRoundedTranslucent si le template rend le fond translucide
 		InfosBkgComponent->SetCustomPrimitiveDataFloat(6, Tpl.Globals.CornerRadius); // arrondi des coins (M_Plain)
 		InfosBkgComponent->SetCustomPrimitiveDataFloat(8, Tpl.Globals.Slant); // biseau en degres (M_PlainRounded)
 		
@@ -169,7 +153,7 @@ void ACheckpoint_GTWS::UpdateCheckpoint(FRaceCheckpoint NewCheckpointDatas, FRac
 		WeatherBkgComponent->SetCustomPrimitiveDataVector4(0, Lin(Style.WeatherBkg));
 		WeatherBkgComponent->SetCustomPrimitiveDataFloat(4, 0.0625f);
 		WeatherBkgComponent->SetCustomPrimitiveDataFloat(5, 1.f);
-		UseRoundedBkg_CheckpointGTWS(WeatherBkgComponent);
+		RoundedPanel::ApplyBkgOpacity(WeatherBkgComponent, Lin(Style.WeatherBkg)); // M_PlainRounded, ou M_PlainRoundedTranslucent si le template rend le fond translucide
 		WeatherBkgComponent->SetCustomPrimitiveDataFloat(6, Tpl.Globals.CornerRadius); // arrondi des coins (M_Plain)
 		WeatherBkgComponent->SetCustomPrimitiveDataFloat(8, Tpl.Globals.Slant); // biseau en degres (M_PlainRounded)
 

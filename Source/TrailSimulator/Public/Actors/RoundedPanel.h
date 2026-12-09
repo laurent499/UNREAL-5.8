@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/SplineMeshComponent.h"
+#include "Materials/MaterialInterface.h"
 
 /**
  * @brief Finitions des panneaux (checkpoints, POI) quand le template arrondit les fonds.
@@ -12,6 +13,48 @@
  */
 namespace RoundedPanel
 {
+	/**
+	 * @brief Opacité d'un fond de panneau, lue dans l'alpha de sa couleur de template.
+	 * @note Opaque (alpha >= 0,995) : M_PlainRounded (masqué, aucun coût en plus). Sinon
+	 *       M_PlainRoundedTranslucent (même graphe en mode translucide, mêmes primitive data :
+	 *       0-3 couleur, 4 éclairage, 5 opacité, 6-9 arrondi et biseau), créé par
+	 *       Tools/Templates/create_plain_rounded_translucent.py. Sans ce matériau, le fond
+	 *       reste opaque. Remplace le passage forcé à M_PlainRounded des fonds.
+	 * @param Comp Fond (un seul matériau, piloté par primitive data).
+	 * @param Color Couleur du template, alpha = opacité.
+	 * @param bRoundedWhenOpaque Matériau opaque : M_PlainRounded (true) ou M_Plain (false, fonds
+	 *        UTMB sans arrondi ni biseau, qui gardent leur matériau d'origine).
+	 */
+	inline void ApplyBkgOpacity(UPrimitiveComponent* Comp, const FLinearColor& Color, bool bRoundedWhenOpaque = true)
+	{
+		static TWeakObjectPtr<UMaterialInterface> Opaque;
+		static TWeakObjectPtr<UMaterialInterface> Plain;
+		static TWeakObjectPtr<UMaterialInterface> Translucent;
+		if (!Opaque.IsValid())
+		{
+			Opaque = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/LTVContent/Materials/Masters/M_PlainRounded.M_PlainRounded"));
+		}
+		if (!bRoundedWhenOpaque && !Plain.IsValid())
+		{
+			Plain = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/LTVContent/Materials/Masters/M_Plain.M_Plain"));
+		}
+		if (!Translucent.IsValid())
+		{
+			Translucent = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/LTVContent/Materials/Masters/M_PlainRoundedTranslucent.M_PlainRoundedTranslucent"));
+		}
+		if (!Comp)
+		{
+			return;
+		}
+		const bool bTranslucent = Color.A < 0.995f && Translucent.IsValid();
+		UMaterialInterface* Wanted = bTranslucent ? Translucent.Get() : (bRoundedWhenOpaque ? Opaque.Get() : Plain.Get());
+		if (Wanted && Comp->GetMaterial(0) != Wanted)
+		{
+			Comp->SetMaterial(0, Wanted);
+		}
+		Comp->SetCustomPrimitiveDataFloat(5, bTranslucent ? FMath::Clamp(Color.A, 0.f, 1.f) : 1.f);
+	}
+
 	/**
 	 * @brief Recentre un filet dans l'espace entre deux fonds et le raccourcit pour qu'il
 	 *        ne dépasse pas des coins arrondis.
