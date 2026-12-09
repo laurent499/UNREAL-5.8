@@ -908,7 +908,7 @@ void ARaceManager::AlignSkyToGlobe()
 			Cloud->SetLayerHeight(CloudLayerHeightKm);
 		}
 
-				const double RadiusKm = Atmosphere->BottomRadius;
+		const double RadiusKm = Atmosphere->BottomRadius;
 		const double CameraAltKm = FMath::Max(0.0, (Camera - Center).Size() / 100000.0 - RadiusKm);
 		const double CloudTopKm = FMath::Max(0.0, double(Cloud->LayerBottomAltitude + Cloud->LayerHeight));
 		const double HorizonKm = FMath::Sqrt(2.0 * RadiusKm * CameraAltKm) + FMath::Sqrt(2.0 * RadiusKm * CloudTopKm);
