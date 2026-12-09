@@ -7,6 +7,7 @@
 #include "TrailSharedTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "TrailHttpDebug.h"
+#include "RegieLinkSubsystem.h"
 
 void USettingsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -35,6 +36,8 @@ bool USettingsSubsystem::Load()
 			{
 				TrailSettingsMap = CachedSave->SettingsMap;
 				TrailMainURL = CachedSave->MainURL;
+				// Poste lancé pour une régie (-Regie= -RegieServer=) : ses courses, pas celles du .sav
+				URegieLinkSubsystem::OverrideMainURL(TrailMainURL);
 				TrailGlobalPitch = CachedSave->GlobalPitch;
 				TrailGlobalArmLength = CachedSave->GlobalLength;
 				TrailGlobalZAnchor = CachedSave->GlobalZAnchor;
@@ -43,6 +46,7 @@ bool USettingsSubsystem::Load()
 		}
 	}
 	// si pas de save, on crée un objet vide
+	URegieLinkSubsystem::OverrideMainURL(TrailMainURL);
 	CachedSave = Cast<USettingsSaveGame>(
 		UGameplayStatics::CreateSaveGameObject(USettingsSaveGame::StaticClass()));
 
