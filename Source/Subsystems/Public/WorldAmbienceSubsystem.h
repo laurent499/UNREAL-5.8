@@ -42,6 +42,12 @@ struct SUBSYSTEMS_API FWorldAmbienceSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HeadlampSize = 1.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bCityLights = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CityLightsIntensity = 1.f;
+	/** Ciel de nuit UDS, applique par ARaceManager : intensite des etoiles et de la voie lactee (map : 0.5) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float StarsIntensity = 0.12f;
+	/** Lueur du ciel nocturne UDS (map : 0.6) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float NightSkyGlow = 0.4f;
+	/** Saturation du ciel la nuit (fondue depuis la valeur de jour selon la hauteur du soleil ; 1 = inchange) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float NightSkySaturation = 0.85f;
 
 	// --- Faune / flore ---
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bFauna = true;
@@ -108,6 +114,9 @@ struct SUBSYSTEMS_API FAutoWeatherInfo
 	/** Checkpoint dont la meteo est utilisee */
 	UPROPERTY(BlueprintReadOnly) FString Source;
 	UPROPERTY(BlueprintReadOnly) int32 Sources = 0;
+	/** Appels OpenWeather reellement envoyes (toutes origines) sur la derniere heure / depuis minuit */
+	UPROPERTY(BlueprintReadOnly) int32 ApiCallsHour = 0;
+	UPROPERTY(BlueprintReadOnly) int32 ApiCallsDay = 0;
 	UPROPERTY(BlueprintReadOnly) float DistanceKm = 0.f;
 	UPROPERTY(BlueprintReadOnly) double SourceLat = 0.0;
 	UPROPERTY(BlueprintReadOnly) double SourceLon = 0.0;
@@ -290,6 +299,10 @@ private:
 	TMap<int64, FCheckpoints> KnownCheckpoints;
 	/** Au-dela, le releve du checkpoint le plus proche n'est pas representatif du lieu filme */
 	static constexpr float MaxSourceDistanceKm = 50.f;
+	/** Seuls les N points meteo les plus proches de la camera sont releves (le plus proche donne la meteo) */
+	static constexpr int32 MaxAutoWeatherPoints = 3;
+	/** Frequence de verification ; le cache d'UWeatherSubsystem decide s'il faut vraiment appeler OpenWeather */
+	static constexpr float AutoWeatherCheckSeconds = 60.f;
 	void ComputeAutoWeather();
 	bool GetCameraLongLatHeight(FVector& OutLLH) const;
 	void WriteWeatherParam(const FString& Key, float Value);

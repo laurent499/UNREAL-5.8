@@ -24,6 +24,10 @@ struct FWeatherResult
 	FString Error;
 
 	FOpenWeatherResponse Data;
+	/** Heure du releve (UTC) : celle de l'appel d'origine quand la reponse vient du cache */
+	FDateTime ReceivedUtc;
+	/** Reponse servie depuis le cache, sans appel a OpenWeather */
+	bool bFromCache = false;
 };
 
 /**
@@ -44,14 +48,56 @@ public:
 	// void PerformHttpRequestForWeather(FString ObjectName, const FString& WeatherEndpoint);
 	using FWeatherCallback = TUniqueFunction<void(FWeatherResult&&)>;
 
+	/**
+	 * @brief Releve OpenWeather d'un point, servi depuis le cache tant qu'il a moins de
+	 *        max(MinRefreshSeconds, MaxAgeSeconds) ; plafonne a MaxCallsPerHour / MaxCallsPerDay
+	 */
 	void PerformHttpRequestForWeather(
 		const FString& RequestKey,
 		const FString& WeatherEndpoint,
-		FWeatherCallback&& OnCompleted);
+		FWeatherCallback&& OnCompleted,
+		double MaxAgeSeconds = 0.0);
 	
 	FOnWeatherGathered OnWeatherGathered;
-	
+
+	/** Lit lat/lon dans une URL OpenWeather ; false si absents */
+	static bool ParseLatLon(const FString& WeatherEndpoint, double& OutLat, double& OutLon);
+
+	/** Appels reellement envoyes a OpenWeather sur la derniere heure (glissante) / depuis minuit (heure locale) */
+	int32 GetCallsLastHour() const;
+	int32 GetCallsToday() const;
+
+	/** Plafonds durs : au-dela, on ressert le dernier releve en cache (forfait OpenWeather 1000/jour) */
+	static constexpr int32 MaxCallsPerHour = 40;
+	static constexpr int32 MaxCallsPerDay = 1000;
+	/** Un meme point (arrondi a 0,01 degre, ~1 km) n'est pas reinterroge avant ce delai */
+	static constexpr double MinRefreshSeconds = 600.0;
+
+	/** Cle de cache : position arrondie a 0,01 degre, ou l'URL entiere si elle n'a pas de lat/lon */
+	static FString MakeCacheKey(const FString& WeatherEndpoint);
+
 private:
+	void PruneCallLog();
+	/** Heures des appels gardees dans Saved/OpenWeatherCalls.json : le compteur et le plafond
+	 *  journalier survivent a une relance d'Unreal */
+	static FString CallLogPath();
+	/** Minuit du jour courant (heure locale), exprime en UTC */
+	static FDateTime TodayStartUtc();
+	void LoadCallLog();
+	void SaveCallLog() const;
+	void Deliver(const FString& RequestKey, const FOpenWeatherResponse& Data, const FDateTime& ReceivedUtc, TSharedRef<FWeatherCallback, ESPMode::ThreadSafe> Callback);
+
+	struct FCachedWeather
+	{
+		FOpenWeatherResponse Data;
+		FDateTime ReceivedUtc;
+	};
+	TMap<FString, FCachedWeather> WeatherCache;
+	/** Demandes en attente d'un appel deja parti pour le meme point */
+	TMap<FString, TArray<TPair<FString, TSharedRef<FWeatherCallback, ESPMode::ThreadSafe>>>> PendingCallbacks;
+	/** Heures (UTC) des appels envoyes depuis minuit (heure locale) et sur la derniere heure */
+	TArray<FDateTime> CallLog;
+
 	FOpenWeatherResponse WeatherResponse;
 	UPROPERTY()
 	FRaceSetup CurrentRaceSetup;

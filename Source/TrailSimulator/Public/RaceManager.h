@@ -579,8 +579,11 @@ private:
 	UFUNCTION()
 	void UpdateUdsTime();
 	void AlignSkyToGlobe();
+	void ApplyNightSkyLook();
 	void FollowOriginWithCamera();
 	bool bSkyGlobeSetup = false;
+	// Saturation du ciel UDS de la map, retenue au premier passage (valeur de jour)
+	double DaySkySaturation = -1.0;
 	UPROPERTY()
 	bool bIsDay = false;
 		

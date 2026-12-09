@@ -903,14 +903,24 @@ FString UWorldAmbienceSubsystem::BenchJson() const
 
 // ---------------------------------------------------------------------------
 // Meteo reelle -> UDW
-// Les releves OpenWeather des checkpoints de la course sont relus toutes les AutoWeatherRefreshMinutes ;
-// celui du checkpoint le plus proche de la camera donne les cibles UDW, corrigees de l'altitude.
+// Toutes les AutoWeatherCheckSeconds, on demande le releve OpenWeather des MaxAutoWeatherPoints
+// checkpoints les plus proches de la camera ; UWeatherSubsystem ne rappelle l'API pour un point que
+// si son releve a plus de AutoWeatherRefreshMinutes (et 10 min minimum), dans la limite de 40/h et 1000 par jour (remis a zero a minuit).
+// Celui du checkpoint le plus proche de la camera donne les cibles UDW, corrigees de l'altitude.
 // Les parametres forces depuis la regie (/monde/force) restent prioritaires.
 // ---------------------------------------------------------------------------
 
 void UWorldAmbienceSubsystem::TickAutoWeather(float DeltaTime)
 {
 	AutoWeather.Sources = WeatherSamples.Num();
+	if (const UGameInstance* GI = GetWorld()->GetGameInstance())
+	{
+		if (const UWeatherSubsystem* Weather = GI->GetSubsystem<UWeatherSubsystem>())
+		{
+			AutoWeather.ApiCallsHour = Weather->GetCallsLastHour();
+			AutoWeather.ApiCallsDay = Weather->GetCallsToday();
+		}
+	}
 	// Le banc de test impose sa propre meteo
 	if (BenchPhase != EBenchPhase::Idle) return;
 	if (!Settings.bAutoWeather)
@@ -940,8 +950,9 @@ void UWorldAmbienceSubsystem::TickAutoWeather(float DeltaTime)
 	WeatherRefreshTimer -= DeltaTime;
 	if (WeatherRefreshTimer <= 0.f)
 	{
-		// Tant qu'aucune course n'est chargee, on reessaie toutes les 30 s
-		WeatherRefreshTimer = RequestAutoWeather() ? FMath::Max(Settings.AutoWeatherRefreshMinutes, 1.f) * 60.f : 30.f;
+		// Verification frequente (gratuite tant que le cache est frais) pour suivre la camera ;
+		// tant qu'aucune course n'est chargee, on reessaie toutes les 30 s
+		WeatherRefreshTimer = RequestAutoWeather() ? AutoWeatherCheckSeconds : 30.f;
 	}
 	if (WeatherSamples.Num() == 0) return;
 
@@ -990,14 +1001,42 @@ bool UWorldAmbienceSubsystem::RequestAutoWeather()
 	if (const FCheckpoints* Current = (Race && Checkpoints) ? Checkpoints->GetCheckpointsByRaceId(Race->GetCurrentRaceId()) : nullptr)
 		for (const FRaceCheckpoint& C : Current->Checkpoints) All.Add(&C);
 
+	// Un point par position (~1 km), trie par distance a la camera
+	struct FCandidate { const FRaceCheckpoint* Checkpoint; double Km; };
+	TArray<FCandidate> Candidates;
 	TSet<FString> Seen;
-	TWeakObjectPtr<UWorldAmbienceSubsystem> WeakThis(this);
+	FVector Camera(0.0);
+	const bool bHasCamera = GetCameraLongLatHeight(Camera);
 	for (const FRaceCheckpoint* CheckpointPtr : All)
 	{
-		const FRaceCheckpoint& Checkpoint = *CheckpointPtr;
-		if (Checkpoint.weather.IsEmpty() || Seen.Contains(Checkpoint.weather)) continue;
-		Seen.Add(Checkpoint.weather);
+		if (CheckpointPtr->weather.IsEmpty()) continue;
+		const FString Key = UWeatherSubsystem::MakeCacheKey(CheckpointPtr->weather);
+		if (Seen.Contains(Key)) continue;
+		Seen.Add(Key);
 
+		double Km = 0.0, Lat = 0.0, Lon = 0.0;
+		if (bHasCamera && UWeatherSubsystem::ParseLatLon(CheckpointPtr->weather, Lat, Lon))
+		{
+			const double X = FMath::DegreesToRadians(Lon - Camera.X) * FMath::Cos(FMath::DegreesToRadians((Lat + Camera.Y) * 0.5));
+			const double Y = FMath::DegreesToRadians(Lat - Camera.Y);
+			Km = 6371.0 * FMath::Sqrt(X * X + Y * Y);
+			if (Km > MaxSourceDistanceKm) continue;
+		}
+		Candidates.Add({ CheckpointPtr, Km });
+	}
+	if (Seen.Num() == 0)
+	{
+		AutoWeather.Source = FString::Printf(TEXT("Aucun checkpoint avec meteo (%d checkpoints connus) : course pas encore chargee ?"), All.Num());
+		return false;
+	}
+	Candidates.StableSort([](const FCandidate& A, const FCandidate& B) { return A.Km < B.Km; });
+	if (Candidates.Num() > MaxAutoWeatherPoints) Candidates.SetNum(MaxAutoWeatherPoints);
+
+	const double MaxAgeSeconds = FMath::Max(Settings.AutoWeatherRefreshMinutes, 1.f) * 60.0;
+	TWeakObjectPtr<UWorldAmbienceSubsystem> WeakThis(this);
+	for (const FCandidate& Candidate : Candidates)
+	{
+		const FRaceCheckpoint& Checkpoint = *Candidate.Checkpoint;
 		Weather->PerformHttpRequestForWeather(
 			FString::Printf(TEXT("WorldAmbience_%lld"), Checkpoint.checkpointId),
 			Checkpoint.weather,
@@ -1013,14 +1052,9 @@ bool UWorldAmbienceSubsystem::RequestAutoWeather()
 				Sample->ElevationM = AltitudeM;
 				Sample->Current = Result.Data.current;
 				Sample->Description = Result.Data.current.weather.Num() > 0 ? Result.Data.current.weather[0].description : FString();
-				Sample->Received = FDateTime::UtcNow();
-			});
-	}
-
-	if (Seen.Num() == 0)
-	{
-		AutoWeather.Source = FString::Printf(TEXT("Aucun checkpoint avec meteo (%d checkpoints connus) : course pas encore chargee ?"), All.Num());
-		return false;
+				Sample->Received = Result.ReceivedUtc.GetTicks() > 0 ? Result.ReceivedUtc : FDateTime::UtcNow();
+			},
+			MaxAgeSeconds);
 	}
 	return true;
 }

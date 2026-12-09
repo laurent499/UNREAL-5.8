@@ -29,6 +29,7 @@
 #include "SlateNotificationsBFL.h"
 #include "TeamGroupSubsystem.h"
 #include "WeatherSubsystem.h"
+#include "WorldAmbienceSubsystem.h"
 #include "Actors/Path.h"
 #include "Components/PathSegmentsComponent.h"
 #include "TrailsSubsystem.h"
@@ -47,6 +48,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/SkyAtmosphereComponent.h"
+#include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "UI/SLoadingOverlay.h"
@@ -665,6 +667,7 @@ void ARaceManager::Tick(float DeltaTime)
 	}
 
 	AlignSkyToGlobe();
+	ApplyNightSkyLook();
 
 	// Deplacement fluide des coureurs entre deux snapshots
 	for (auto It = InterpolatingRunners.CreateIterator(); It; ++It)
@@ -759,6 +762,59 @@ void ARaceManager::FollowOriginWithCamera()
 	}
 	Geo->SetOriginLongitudeLatitudeHeight(FVector(Cam.X, Cam.Y, P0.ele));
 	UE_LOG(LogTemp, Log, TEXT("[Globe] Origine recalee sous la camera (lon %.3f lat %.3f, a %.0f km de la course)"), Cam.X, Cam.Y, CamToRaceKm);
+}
+
+namespace NightSky
+{
+	/** Ecrit une variable double d'UDS si elle differe de plus de Tolerance */
+	void SetDouble(AActor* Sky, const TCHAR* Name, double Value, double Tolerance = 0.002)
+	{
+		if (FDoubleProperty* Prop = FindFProperty<FDoubleProperty>(Sky->GetClass(), Name))
+		{
+			if (FMath::Abs(Prop->GetPropertyValue_InContainer(Sky) - Value) > Tolerance)
+			{
+				Prop->SetPropertyValue_InContainer(Sky, Value);
+			}
+		}
+	}
+}
+
+/**
+ * @brief Ciel de nuit sobre pour le direct : moins d'etoiles, voie lactee discrete, violet du crepuscule desature.
+ * UDS lit ces variables en continu, pas besoin de reconstruire le ciel. La saturation ne baisse que la nuit
+ * (hauteur du soleil, meme fondu que WorldAmbience) pour ne pas ternir le ciel de jour.
+ * Valeurs reglees dans l'onglet Meteo de la regie (/monde/set, sauvegardees dans WorldAmbience.json) ; < 0 : valeur de la map.
+ */
+void ARaceManager::ApplyNightSkyLook()
+{
+	if (!UDSActor) return;
+	AActor* Sky = UDSActor;
+
+	const UWorldAmbienceSubsystem* Ambience = GetWorld()->GetSubsystem<UWorldAmbienceSubsystem>();
+	if (!Ambience) return;
+	const FWorldAmbienceSettings& Look = Ambience->GetSettings();
+
+	if (Look.StarsIntensity >= 0.f) NightSky::SetDouble(Sky, TEXT("Stars Intensity"), Look.StarsIntensity);
+	if (Look.NightSkyGlow >= 0.f) NightSky::SetDouble(Sky, TEXT("Night Sky Glow"), Look.NightSkyGlow);
+
+	const float NightSaturation = Look.NightSkySaturation;
+	FDoubleProperty* SaturationProp = FindFProperty<FDoubleProperty>(Sky->GetClass(), TEXT("Saturation"));
+	if (!SaturationProp || NightSaturation < 0.f) return;
+	if (DaySkySaturation < 0.0) DaySkySaturation = SaturationProp->GetPropertyValue_InContainer(Sky);
+
+	// Composant soleil d'UDS : la lumiere directionnelle nommee "Sun"
+	float Night = 0.f;
+	TInlineComponentArray<UDirectionalLightComponent*> Lights(Sky);
+	for (const UDirectionalLightComponent* Light : Lights)
+	{
+		if (Light->GetFName() == TEXT("Sun"))
+		{
+			const float SunElevationDeg = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(-Light->GetForwardVector().Z, -1.f, 1.f)));
+			Night = 1.f - FMath::SmoothStep(-8.f, 6.f, SunElevationDeg);
+			break;
+		}
+	}
+	NightSky::SetDouble(Sky, TEXT("Saturation"), FMath::Lerp(DaySkySaturation, static_cast<double>(NightSaturation), static_cast<double>(Night)));
 }
 
 /**
