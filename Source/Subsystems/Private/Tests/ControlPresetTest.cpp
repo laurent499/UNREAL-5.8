@@ -66,9 +66,11 @@ bool FControlPresetTest::RunTest(const FString&)
 	if (TestNotNull(TEXT("stick gauche vertical"), Vertical) && TestEqual(TEXT("un modificateur"), Vertical->Modifiers.Num(), 1))
 	{
 		const UEnhancedPlayerInput* Input = GetDefault<UEnhancedPlayerInput>();
+		// Comme Enhanced Input à l'activation des affectations : le modificateur est dupliqué
+		const UInputModifier* Active = DuplicateObject<UInputModifier>(Vertical->Modifiers[0], nullptr);
 		auto Eval = [&](float Raw)
 		{
-			return Vertical->Modifiers[0]->ModifyRaw(Input, FInputActionValue(EInputActionValueType::Axis3D, FVector(Raw, 0, 0)), 0.04f).Get<FVector>();
+			return Active->ModifyRaw(Input, FInputActionValue(EInputActionValueType::Axis3D, FVector(Raw, 0, 0)), 0.04f).Get<FVector>();
 		};
 		TestEqual(TEXT("plein haut = monter (Z negatif)"), Eval(1.f), FVector(0, 0, -1));
 		TestEqual(TEXT("plein bas"), Eval(-1.f), FVector(0, 0, 1));
