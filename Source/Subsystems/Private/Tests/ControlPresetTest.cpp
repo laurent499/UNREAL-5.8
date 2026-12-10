@@ -75,6 +75,12 @@ bool FControlPresetTest::RunTest(const FString&)
 		TestEqual(TEXT("plein haut = monter (Z negatif)"), Eval(1.f), FVector(0, 0, -1));
 		TestEqual(TEXT("plein bas"), Eval(-1.f), FVector(0, 0, 1));
 		TestEqual(TEXT("zone morte"), Eval(0.05f), FVector::ZeroVector);
+		UInputModifierControlPreset* Axial = CastChecked<UInputModifierControlPreset>(DuplicateObject<UInputModifier>(Active, nullptr));
+		Axial->AxisDeadZone = 0.2f;
+		const FVector Edge = Axial->ModifyRaw(Input, FInputActionValue(EInputActionValueType::Axis3D, FVector(0.15f, 0, 0)), 0.04f).Get<FVector>();
+		TestEqual(TEXT("zone morte par axe"), Edge, FVector::ZeroVector);
+		const FVector Full = Axial->ModifyRaw(Input, FInputActionValue(EInputActionValueType::Axis3D, FVector(1.f, 0, 0)), 0.04f).Get<FVector>();
+		TestEqual(TEXT("zone morte par axe : plein stick"), Full, FVector(0, 0, -1));
 	}
 
 	Presets->ApplyPresetJson(TEXT("actuel"), TEXT(R"({"native":true})"));

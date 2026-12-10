@@ -31,6 +31,9 @@ public:
 	int32 OutputAxis = 0;
 	UPROPERTY()
 	float DeadZone = 0.f;
+	/** Zone morte de chaque axe du stick, avant la zone radiale : une petite déviation de l'autre axe est ignorée. */
+	UPROPERTY()
+	float AxisDeadZone = 0.f;
 	UPROPERTY()
 	float Expo = 1.f;
 	/** Autre axe du même stick, pour une zone morte radiale. Invalide hors stick. */
