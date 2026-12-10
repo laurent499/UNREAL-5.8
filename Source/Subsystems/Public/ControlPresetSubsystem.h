@@ -81,6 +81,9 @@ public:
 	/** Commandes d'origine des assets en place. */
 	bool IsNative() const { return bNative; }
 
+	/** Vitesse fixe de la caméra libre en m/s (avant le multiplicateur X/B). 0 = vitesse selon l'altitude. */
+	float GetFixedSpeed() const { return bNative ? 0.f : FixedSpeed; }
+
 private:
 	void RequestCurrentPreset();
 	void CancelRequest();
@@ -95,4 +98,5 @@ private:
 	FDelegateHandle PostWorldInitHandle;
 	bool bStartupDone = false;
 	bool bNative = true;
+	float FixedSpeed = 0.f;
 };

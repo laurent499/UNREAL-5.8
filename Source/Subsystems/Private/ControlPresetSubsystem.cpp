@@ -276,6 +276,11 @@ bool UControlPresetSubsystem::ApplyPresetJson(const FString& PresetName, const F
 		(*Sticks)->TryGetNumberField(TEXT("axis_deadzone"), AxisDeadZone);
 	}
 
+	// Vitesse fixe en m/s, comme un drone : 30 si absente, 0 = vitesse selon l'altitude
+	double Speed = 30.0;
+	Root->TryGetNumberField(TEXT("vitesse"), Speed);
+	FixedSpeed = Speed <= 0.0 ? 0.f : FMath::Clamp(static_cast<float>(Speed), 1.f, 500.f);
+
 	// Une réponse de démarrage encore attendue ne doit pas écraser ce choix
 	CancelRequest();
 	bStartupDone = true;

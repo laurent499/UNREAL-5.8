@@ -2,6 +2,8 @@
 
 #include "PawnSpeedSubsystem.h"
 #include "CesiumGeoreference.h"
+#include "ControlPresetSubsystem.h"
+#include "Engine/GameInstance.h"
 #include "Curves/CurveFloat.h"
 #include "Engine/World.h"
 #include "GameFramework/FloatingPawnMovement.h"
@@ -65,6 +67,22 @@ void UPawnSpeedSubsystem::Tick(float DeltaTime)
 	const UCurveFloat* Curve = CurveProp ? Cast<UCurveFloat>(CurveProp->GetObjectPropertyValue_InContainer(Current)) : nullptr;
 	if (!Movement || !Curve) return;
 
+	double Multiplier = 1.0;
+	if (const FDoubleProperty* Mult = PawnSpeed::Prop<FDoubleProperty>(Current, TEXT("SpeedMultiplier")))
+	{
+		Multiplier = Mult->GetPropertyValue_InContainer(Current);
+	}
+
+	// Preset manette type drone : vitesse fixe, seulement changée par X/B
+	const UControlPresetSubsystem* Presets = World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UControlPresetSubsystem>() : nullptr;
+	if (const float Fixed = Presets ? Presets->GetFixedSpeed() : 0.f; Fixed > 0.f)
+	{
+		Movement->MaxSpeed = Fixed * 100.f * Multiplier;
+		Movement->Acceleration = FMath::Max(Movement->MaxSpeed * 4.f, 1000.f);
+		SmoothedLog = -1.0;
+		return;
+	}
+
 	if (!Georeference.IsValid())
 	{
 		Georeference = Cast<ACesiumGeoreference>(UGameplayStatics::GetActorOfClass(World, ACesiumGeoreference::StaticClass()));
@@ -102,11 +120,6 @@ void UPawnSpeedSubsystem::Tick(float DeltaTime)
 	const double Tau = FMath::Max(0.01f, CVarPawnSpeedSmooth.GetValueOnGameThread());
 	SmoothedLog = SmoothedLog < 0.0 ? TargetLog : SmoothedLog + (TargetLog - SmoothedLog) * (1.0 - FMath::Exp(-DeltaTime / Tau));
 
-	double Multiplier = 1.0;
-	if (const FDoubleProperty* Mult = PawnSpeed::Prop<FDoubleProperty>(Current, TEXT("SpeedMultiplier")))
-	{
-		Multiplier = Mult->GetPropertyValue_InContainer(Current);
-	}
 	Movement->MaxSpeed = Curve->GetFloatValue(FMath::Exp(SmoothedLog)) * Multiplier;
 	Movement->Acceleration = FMath::Clamp(Movement->MaxSpeed * 5.f, 2.0e6f, 1.0e10f);
 }
