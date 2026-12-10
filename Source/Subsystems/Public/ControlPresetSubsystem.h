@@ -14,6 +14,8 @@ class UInputMappingContext;
 /**
  * @brief Met la valeur d'un contrôle de manette (zone morte, courbe, échelle) sur l'axe attendu par l'action.
  * @note Ne sert qu'aux presets non natifs : les affectations d'origine gardent leurs propres modificateurs.
+ *       Réglages en UPROPERTY : Enhanced Input duplique les modificateurs en activant les affectations,
+ *       et DuplicateObject ne recopie que les propriétés réfléchies.
  */
 UCLASS(NotBlueprintable)
 class SUBSYSTEMS_API UInputModifierControlPreset : public UInputModifier
@@ -22,14 +24,20 @@ class SUBSYSTEMS_API UInputModifierControlPreset : public UInputModifier
 
 public:
 	/** Échelle signée (1 = valeur du contrôle). */
+	UPROPERTY()
 	float Scale = 1.f;
 	/** Axe de sortie : 0 = X, 1 = Y, 2 = Z. */
+	UPROPERTY()
 	int32 OutputAxis = 0;
+	UPROPERTY()
 	float DeadZone = 0.f;
+	UPROPERTY()
 	float Expo = 1.f;
 	/** Autre axe du même stick, pour une zone morte radiale. Invalide hors stick. */
+	UPROPERTY()
 	FKey PairedKey;
 	/** Sortie minimale : compense la zone morte portée par l'action IA_Moves. */
+	UPROPERTY()
 	float OutputOffset = 0.f;
 
 protected:
