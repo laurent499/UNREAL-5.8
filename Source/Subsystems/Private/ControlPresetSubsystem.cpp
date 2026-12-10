@@ -113,9 +113,16 @@ namespace TrailControls
 
 FInputActionValue UInputModifierControlPreset::ModifyRaw_Implementation(const UEnhancedPlayerInput* PlayerInput, FInputActionValue CurrentValue, float DeltaTime)
 {
-	const double Raw = CurrentValue.Get<FVector>().X;
+	// Zone morte par axe, puis remise à l'échelle 0..1 pour rester continue au seuil
+	auto AxisValue = [this](double Value)
+	{
+		return AxisDeadZone <= 0.f ? Value
+			: FMath::Sign(Value) * FMath::Max(0.0, FMath::Abs(Value) - AxisDeadZone) / (1.0 - AxisDeadZone);
+	};
+	const double Raw = AxisValue(CurrentValue.Get<FVector>().X);
 	const FKeyState* Paired = PlayerInput && PairedKey.IsValid() ? PlayerInput->GetKeyState(PairedKey) : nullptr;
-	const double Size = Paired ? FMath::Sqrt(Raw * Raw + Paired->RawValue.X * Paired->RawValue.X) : FMath::Abs(Raw);
+	const double Other = Paired ? AxisValue(Paired->RawValue.X) : 0.0;
+	const double Size = FMath::Sqrt(Raw * Raw + Other * Other);
 
 	FVector Out = FVector::ZeroVector;
 	if (Size > DeadZone)
@@ -260,12 +267,13 @@ bool UControlPresetSubsystem::ApplyPresetJson(const FString& PresetName, const F
 		return false;
 	}
 
-	double DeadZone = 0.1, Expo = 1.0;
+	double DeadZone = 0.1, AxisDeadZone = 0.0, Expo = 1.0;
 	const TSharedPtr<FJsonObject>* Sticks = nullptr;
 	if (Root->TryGetObjectField(TEXT("sticks"), Sticks))
 	{
 		(*Sticks)->TryGetNumberField(TEXT("deadzone"), DeadZone);
 		(*Sticks)->TryGetNumberField(TEXT("expo"), Expo);
+		(*Sticks)->TryGetNumberField(TEXT("axis_deadzone"), AxisDeadZone);
 	}
 
 	// Une réponse de démarrage encore attendue ne doit pas écraser ce choix
@@ -300,6 +308,7 @@ bool UControlPresetSubsystem::ApplyPresetJson(const FString& PresetName, const F
 		Modifier->OutputAxis = Def.Axis;
 		Modifier->PairedKey = Binding.Control->Paired;
 		Modifier->DeadZone = bStick ? FMath::Clamp(static_cast<float>(DeadZone), 0.f, 0.5f) : 0.f;
+		Modifier->AxisDeadZone = bStick ? FMath::Clamp(static_cast<float>(AxisDeadZone), 0.f, 0.5f) : 0.f;
 		Modifier->Expo = bStick ? FMath::Clamp(static_cast<float>(Expo), 1.f, 3.f) : 1.f;
 		// IA_Moves porte sa propre zone morte (0.2), commune au clavier : compensée ici
 		Modifier->OutputOffset = FCString::Strcmp(Def.Asset, TEXT("IA_Moves")) == 0 ? 0.2f : 0.f;
