@@ -1,6 +1,8 @@
 #include "UI/OnSuitStyle.h"
 
-#include "Brushes/SlateImageBrush.h"
+#include "Engine/Texture2D.h"
+#include "ImageUtils.h"
+#include "UObject/StrongObjectPtr.h"
 #include "Brushes/SlateNoResource.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "HAL/FileManager.h"
@@ -14,6 +16,12 @@ namespace OnSuitStyle
 		static const FString Regular = FPaths::Combine(FPlatformMisc::GetEnvironmentVariable(TEXT("WINDIR")), TEXT("Fonts"), TEXT("consola.ttf"));
 		static const FString Bold = FPaths::Combine(FPlatformMisc::GetEnvironmentVariable(TEXT("WINDIR")), TEXT("Fonts"), TEXT("consolab.ttf"));
 		return bBold ? Bold : Regular;
+	}
+
+	FSlateFontInfo FontPx(float Px, bool bBold)
+	{
+		// Slate compte en points (96 dpi) : 1 px de la maquette = 0,75 pt
+		return Font(Px * 0.75f, bBold);
 	}
 
 	FSlateFontInfo Font(float Size, bool bBold)
@@ -55,7 +63,7 @@ namespace OnSuitStyle
 			.SetFocusedForegroundColor(FSlateColor(Text))
 			.SetBackgroundColor(FSlateColor(FLinearColor::Transparent))
 			.SetPadding(FMargin(16.f, 0.f))
-			.SetFont(Font(FontSize));
+			.SetFont(FontPx(FontSize));
 		return Cache.Add(Key, Style);
 	}
 
@@ -73,14 +81,26 @@ namespace OnSuitStyle
 
 	const FSlateBrush* Image(const TCHAR* FileName, const FVector2D& Size)
 	{
-		static TMap<FString, TSharedPtr<FSlateImageBrush>> Cache;
+		// PNG lu en texture au premier appel : un pinceau qui pointe un fichier sur disque
+		// s'affiche en carre blanc dans le jeu package, une texture s'affiche partout.
+		struct FLoaded { TStrongObjectPtr<UTexture2D> Texture; TSharedPtr<FSlateBrush> Brush; };
+		static TMap<FString, FLoaded> Cache;
 		const FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("Slate/OnSuit") / FileName);
-		if (TSharedPtr<FSlateImageBrush>* Found = Cache.Find(Path)) return Found->Get();
-		if (!IFileManager::Get().FileExists(*Path))
+		if (const FLoaded* Found = Cache.Find(Path)) return Found->Brush.Get();
+
+		UTexture2D* Texture = IFileManager::Get().FileExists(*Path) ? FImageUtils::ImportFileAsTexture2D(Path) : nullptr;
+		if (!Texture)
 		{
-			UE_LOG(LogTemp, Warning, TEXT("[OnSuit] image introuvable : %s"), *Path);
+			UE_LOG(LogTemp, Warning, TEXT("[OnSuit] image introuvable ou illisible : %s"), *Path);
+			Cache.Add(Path, FLoaded());
 			return nullptr;
 		}
-		return Cache.Add(Path, MakeShared<FSlateImageBrush>(Path, Size)).Get();
+		FLoaded& Entry = Cache.Add(Path);
+		Entry.Texture.Reset(Texture);
+		Entry.Brush = MakeShared<FSlateBrush>();
+		Entry.Brush->SetResourceObject(Texture);
+		Entry.Brush->ImageSize = Size;
+		Entry.Brush->DrawAs = ESlateBrushDrawType::Image;
+		return Entry.Brush.Get();
 	}
 }

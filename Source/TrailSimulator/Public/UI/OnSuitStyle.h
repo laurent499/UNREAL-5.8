@@ -23,8 +23,11 @@ namespace OnSuitStyle
 	inline constexpr FLinearColor Run = Accent;
 	inline constexpr FLinearColor Fail(0.8632f, 0.0887f, 0.0887f, 1.f);	// #EF5454
 
-	/** Consolas du système (texte de la maquette), sinon la police par défaut. Taille en px de la maquette. */
+	/** Consolas du système (texte de la maquette), sinon la police par défaut. Taille en points Slate. */
 	FSlateFontInfo Font(float Size, bool bBold = false);
+
+	/** Même police, taille en px de la maquette Figma (convertie en points Slate). */
+	FSlateFontInfo FontPx(float Px, bool bBold = false);
 
 	/** Rectangle arrondi (brosse conservée en cache). */
 	const FSlateBrush* Rounded(const FLinearColor& Fill, float Radius, const FLinearColor& Outline = FLinearColor::Transparent, float OutlineWidth = 0.f);
