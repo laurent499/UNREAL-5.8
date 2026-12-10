@@ -34,7 +34,7 @@ TSharedRef<SWidget> SRegieStartup::MakeField(const FString& Label, const FString
 			SNew(SBox).HeightOverride(StartupLabelHeight).VAlign(VAlign_Center)
 			[
 				SNew(STextBlock)
-				.Font(Font(24.f))
+				.Font(FontPx(24.f))
 				.ColorAndOpacity(Text)
 				.Text(FText::FromString(Label))
 			]
@@ -77,7 +77,7 @@ TSharedRef<SWidget> SRegieStartup::MakeButton(const FString& Label, FOnValues* T
 			})
 			[
 				SNew(STextBlock)
-				.Font(Font(20.f))
+				.Font(FontPx(20.f))
 				.ColorAndOpacity(Text)
 				.Text(FText::FromString(Label))
 			]
@@ -102,7 +102,7 @@ void SRegieStartup::Construct(const FArguments& InArgs)
 	{
 		Canvas->AddSlot().Position(FVector2D(ColumnLeft, 110.f)).Size(FVector2D(StartupColumnWidth, 110.f))
 		[
-			SNew(STextBlock).Font(Font(96.f, true)).ColorAndOpacity(Title).Justification(ETextJustify::Center)
+			SNew(STextBlock).Font(FontPx(96.f, true)).ColorAndOpacity(Title).Justification(ETextJustify::Center)
 			.Text(FText::FromString(TEXT("onSuit")))
 		];
 	}
@@ -137,7 +137,7 @@ void SRegieStartup::Construct(const FArguments& InArgs)
 	Canvas->AddSlot().Position(FVector2D(ColumnLeft, 765.f)).Size(FVector2D(StartupColumnWidth, 40.f))
 	[
 		SAssignNew(MessageText, STextBlock)
-		.Font(Font(18.f))
+		.Font(FontPx(18.f))
 		.ColorAndOpacity(Muted)
 		.Justification(ETextJustify::Center)
 	];
