@@ -235,6 +235,39 @@ void UControlPresetSubsystem::RestoreOriginals()
 	bNative = true;
 }
 
+bool UControlPresetSubsystem::ApplySpeedJson(const FString& Json)
+{
+	TSharedPtr<FJsonObject> Root;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root) || !Root.IsValid() || !ReadSpeed(*Root))
+	{
+		UE_LOG(LogTrailControls, Warning, TEXT("[Commandes] vitesse : JSON illisible, vitesse inchangee"));
+		return false;
+	}
+	return true;
+}
+
+bool UControlPresetSubsystem::ReadSpeed(const FJsonObject& Speed)
+{
+	FString Mode;
+	Speed.TryGetStringField(TEXT("mode"), Mode);
+	if (Mode.Equals(TEXT("altitude"), ESearchCase::IgnoreCase))
+	{
+		FixedSpeed = 0.f;
+	}
+	else if (Mode.Equals(TEXT("fixe"), ESearchCase::IgnoreCase))
+	{
+		double Ms = 30.0;
+		Speed.TryGetNumberField(TEXT("ms"), Ms);
+		FixedSpeed = FMath::Clamp(static_cast<float>(Ms), 1.f, 500.f);
+	}
+	else
+	{
+		return false;
+	}
+	UE_LOG(LogTrailControls, Log, TEXT("[Commandes] vitesse : %s"), FixedSpeed > 0.f ? *FString::Printf(TEXT("fixe %.0f m/s"), FixedSpeed) : TEXT("selon l'altitude"));
+	return true;
+}
+
 bool UControlPresetSubsystem::ApplyPresetJson(const FString& PresetName, const FString& Json)
 {
 	using namespace TrailControls;
@@ -244,6 +277,13 @@ bool UControlPresetSubsystem::ApplyPresetJson(const FString& PresetName, const F
 	{
 		UE_LOG(LogTrailControls, Warning, TEXT("[Commandes] %s : JSON illisible, commandes inchangees"), *PresetName);
 		return false;
+	}
+
+	// Réglage de vitesse commun, joint par la régie à n'importe quel preset (natif compris)
+	const TSharedPtr<FJsonObject>* Speed = nullptr;
+	if (Root->TryGetObjectField(TEXT("vitesse"), Speed))
+	{
+		ReadSpeed(**Speed);
 	}
 
 	bool bWantNative = false;
@@ -275,11 +315,6 @@ bool UControlPresetSubsystem::ApplyPresetJson(const FString& PresetName, const F
 		(*Sticks)->TryGetNumberField(TEXT("expo"), Expo);
 		(*Sticks)->TryGetNumberField(TEXT("axis_deadzone"), AxisDeadZone);
 	}
-
-	// Vitesse fixe en m/s, comme un drone : 30 si absente, 0 = vitesse selon l'altitude
-	double Speed = 30.0;
-	Root->TryGetNumberField(TEXT("vitesse"), Speed);
-	FixedSpeed = Speed <= 0.0 ? 0.f : FMath::Clamp(static_cast<float>(Speed), 1.f, 500.f);
 
 	// Une réponse de démarrage encore attendue ne doit pas écraser ce choix
 	CancelRequest();

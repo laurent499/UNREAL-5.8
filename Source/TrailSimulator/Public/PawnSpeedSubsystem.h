@@ -11,6 +11,7 @@
  * sous la camera ou devant elle dans le sens du deplacement, lissee a la meme vitesse a la montee et a la descente.
  * Remplace la vitesse dynamique du blueprint, qui dependait de l'angle de vue et changeait par a-coups.
  * La courbe Cesium du pawn (MovementCurve) et le multiplicateur X/B (SpeedMultiplier) restent ceux du blueprint.
+ * En mode vitesse fixe (régie, UControlPresetSubsystem::GetFixedSpeed), la vitesse ne dépend plus du relief.
  * CVar ts.PawnSpeed.Mode : 1 = ce calcul, 0 = vitesse dynamique d'origine du blueprint.
  */
 UCLASS()

@@ -73,7 +73,7 @@ void UPawnSpeedSubsystem::Tick(float DeltaTime)
 		Multiplier = Mult->GetPropertyValue_InContainer(Current);
 	}
 
-	// Preset manette type drone : vitesse fixe, seulement changée par X/B
+	// Mode vitesse fixe choisi en régie (commun à tous les presets) : seulement changée par X/B
 	const UControlPresetSubsystem* Presets = World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UControlPresetSubsystem>() : nullptr;
 	if (const float Fixed = Presets ? Presets->GetFixedSpeed() : 0.f; Fixed > 0.f)
 	{
