@@ -1,4 +1,6 @@
 #include "UI/SLoadingOverlay.h"
+#include "UI/OnSuitStyle.h"
+#include "Widgets/Images/SImage.h"
 #include "LoadingStatusSubsystem.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Brushes/SlateColorBrush.h"
@@ -17,21 +19,22 @@ namespace LoadingOverlayStyle
 	// L'overlay est ajoute directement au viewport : on garde l'echelle d'origine de l'ecran
 	static constexpr float S = 3.f;
 
-	const FLinearColor Scrim(0.020f, 0.027f, 0.043f, 0.94f);
-	const FLinearColor CardFill(0.063f, 0.082f, 0.114f, 1.f);
-	const FLinearColor CardBorder(0.137f, 0.165f, 0.212f, 1.f);
-	const FLinearColor Track(0.137f, 0.165f, 0.212f, 1.f);
-	const FLinearColor Text(0.945f, 0.957f, 0.969f, 1.f);
-	const FLinearColor Muted(0.545f, 0.584f, 0.639f, 1.f);
-	const FLinearColor Accent(0.231f, 0.510f, 0.965f, 1.f);
-	const FLinearColor Ok(0.204f, 0.780f, 0.471f, 1.f);
-	const FLinearColor Run(0.976f, 0.620f, 0.157f, 1.f);
-	const FLinearColor Fail(0.937f, 0.329f, 0.329f, 1.f);
-	const FLinearColor Queued(0.369f, 0.408f, 0.471f, 1.f);
+	// Charte onSuit (même maquette que l'écran de démarrage) : fond #191919, cadres blancs, jaune #D4B432
+	const FLinearColor Scrim = OnSuitStyle::Background;
+	const FLinearColor CardFill = OnSuitStyle::Background;
+	const FLinearColor CardBorder(1.f, 1.f, 1.f, 0.85f);
+	const FLinearColor Track(1.f, 1.f, 1.f, 0.12f);
+	const FLinearColor Text = OnSuitStyle::Text;
+	const FLinearColor Muted = OnSuitStyle::Muted;
+	const FLinearColor Accent = OnSuitStyle::Accent;
+	const FLinearColor Ok = OnSuitStyle::Ok;
+	const FLinearColor Run = OnSuitStyle::Run;
+	const FLinearColor Fail = OnSuitStyle::Fail;
+	const FLinearColor Queued(1.f, 1.f, 1.f, 0.35f);
 
 	FSlateFontInfo Font(const char* Weight, float Size)
 	{
-		return FCoreStyle::GetDefaultFontStyle(Weight, FMath::RoundToInt(Size * S));
+		return OnSuitStyle::Font(Size * S, FCStringAnsi::Strcmp(Weight, "Bold") == 0);
 	}
 
 	const FSlateBrush* Rounded(const FLinearColor& Fill, float Radius, const FLinearColor& Outline = FLinearColor::Transparent, float OutlineWidth = 0.f)
@@ -176,10 +179,35 @@ void SLoadingOverlay::Construct(const FArguments& InArgs)
 			.MaxDesiredHeight(1000.f * S)
 			[
 				SNew(SBorder)
-				.BorderImage(Rounded(CardFill, 18.f, CardBorder, 1.f))
+				.BorderImage(Rounded(CardFill, 20.f, CardBorder, 1.f))
 				.Padding(28.f * S)
 				[
 					SNew(SVerticalBox)
+
+					// Titre onSuit et filet jaune, comme l'ecran de demarrage
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					.HAlign(HAlign_Center)
+					.Padding(0.f, 0.f, 0.f, 10.f * S)
+					[
+						SNew(SBox)
+						.WidthOverride(220.f * S)
+						.HeightOverride(55.f * S)
+						.Visibility(OnSuitStyle::Image(TEXT("onsuit_title.png"), FVector2D(326.f, 81.f)) ? EVisibility::Visible : EVisibility::Collapsed)
+						[
+							SNew(SImage).Image(OnSuitStyle::Image(TEXT("onsuit_title.png"), FVector2D(326.f, 81.f)))
+						]
+					]
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					.Padding(0.f, 0.f, 0.f, 18.f * S)
+					[
+						SNew(SBox)
+						.HeightOverride(6.f * S)
+						[
+							SNew(SBorder).BorderImage(Rounded(Accent, 3.f))
+						]
+					]
 
 					// En-tete : titre, sous-titre, pourcentage
 					+ SVerticalBox::Slot()
@@ -384,7 +412,7 @@ void SLoadingOverlay::Rebuild()
 		.Padding(0.f, 0.f, 0.f, 12.f * S)
 		[
 			SNew(SBorder)
-			.BorderImage(Rounded(FLinearColor(1.f, 1.f, 1.f, 0.03f), 12.f, CardBorder, 1.f))
+			.BorderImage(Rounded(FLinearColor(1.f, 1.f, 1.f, 0.03f), 20.f, CardBorder.CopyWithNewOpacity(0.6f), 1.f))
 			.Padding(FMargin(16.f * S, 12.f * S))
 			[
 				SNew(SVerticalBox)

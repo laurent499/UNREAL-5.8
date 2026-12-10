@@ -600,4 +600,14 @@ private:
 	
 	UPROPERTY()
 	bool bOverlayHidden = false;
+
+	// Écran de démarrage onSuit : régie, serveur, sortie SRT, avant le chargement des courses.
+	// Absent avec -Regie= ou -NoRegieMenu sur la ligne de commande.
+	TSharedPtr<class SWidget> StartupContainer;
+	TSharedPtr<class SRegieStartup> RegieStartup;
+	bool bStartupMouseCursor = false;
+	bool ShowRegieStartup();
+	void HideRegieStartup();
+	/** Suite du BeginPlay : sortie SRT, écran de chargement et lecture des courses. */
+	void ContinueStartup();
 };
