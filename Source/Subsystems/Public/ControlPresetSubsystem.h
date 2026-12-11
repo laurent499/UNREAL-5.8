@@ -81,6 +81,15 @@ public:
 	/** Commandes d'origine des assets en place. */
 	bool IsNative() const { return bNative; }
 
+	/**
+	 * Applique le réglage de vitesse de la caméra libre, commun à tous les presets :
+	 * {"mode":"fixe"|"altitude","ms":30}. false = JSON inutilisable, vitesse inchangée.
+	 */
+	bool ApplySpeedJson(const FString& Json);
+
+	/** Vitesse fixe de la caméra libre en m/s (avant le multiplicateur X/B). 0 = vitesse selon l'altitude. */
+	float GetFixedSpeed() const { return FixedSpeed; }
+
 private:
 	void RequestCurrentPreset();
 	void CancelRequest();
@@ -95,4 +104,9 @@ private:
 	FDelegateHandle PostWorldInitHandle;
 	bool bStartupDone = false;
 	bool bNative = true;
+	/** 0 = selon l'altitude, le comportement d'avant tant que la régie n'a rien envoyé. */
+	float FixedSpeed = 0.f;
+
+	/** Lit un objet vitesse ; false si le mode est inconnu. */
+	bool ReadSpeed(const class FJsonObject& Speed);
 };

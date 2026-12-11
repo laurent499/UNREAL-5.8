@@ -1198,6 +1198,14 @@ bool UHttpGatewaySubsystem::HandleCommandRequest(
             AppliedControls = *NameStr;
         }
     }
+    // group=controls&action=speed&data={"mode":"fixe","ms":30} : vitesse de la caméra libre, commune à tous les presets
+    bool bSpeedApplied = false;
+    if (Group.Equals(TEXT("controls"), ESearchCase::IgnoreCase) && Action.Equals(TEXT("speed"), ESearchCase::IgnoreCase))
+    {
+        const FString* DataStr = Request.QueryParams.Find(TEXT("data"));
+        UControlPresetSubsystem* Presets = GetGameInstance() ? GetGameInstance()->GetSubsystem<UControlPresetSubsystem>() : nullptr;
+        bSpeedApplied = DataStr && Presets && ensure(IsInGameThread()) && Presets->ApplySpeedJson(*DataStr);
+    }
 
     /*** CESIUM COMMANDS ***/
     // group=cesium&action=reload : recharge les tuiles Cesium sans relancer le jeu (nouvelle session Google)
@@ -1289,7 +1297,8 @@ bool UHttpGatewaySubsystem::HandleCommandRequest(
         return true;
     }
     
-    const FString Json = AppliedControls.IsEmpty() ? FString(TEXT("{\"status\":\"ok\"}"))
+    const FString Json = bSpeedApplied ? FString(TEXT("{\"status\":\"ok\",\"speed\":true}"))
+        : AppliedControls.IsEmpty() ? FString(TEXT("{\"status\":\"ok\"}"))
         : FString::Printf(TEXT("{\"status\":\"ok\",\"controls\":\"%s\"}"), *AppliedControls.ReplaceCharWithEscapedChar());
     Response = FHttpServerResponse::Create(Json, TEXT("application/json"));
     Response->Headers.FindOrAdd(TEXT("Access-Control-Allow-Origin")).Emplace(TEXT("*"));
